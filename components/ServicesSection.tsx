@@ -1,124 +1,84 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  Wind,
-  Refrigerator,
-  Waves,
-  Microwave,
-  Wrench,
-  Zap,
-  PaintBucket,
-  Hammer,
-  ArrowRight,
-} from "lucide-react";
-
-const services = [
-  {
-    icon: Wind,
-    title: "AC Repair",
-    description:
-      "Professional AC installation, repair, and maintenance services",
-    color: "from-blue-500 to-cyan-500",
-  },
-  {
-    icon: Refrigerator,
-    title: "Refrigerator Repair",
-    description: "Expert fridge repair for all brands and models",
-    color: "from-purple-500 to-pink-500",
-  },
-  {
-    icon: Waves,
-    title: "Washing Machine",
-    description: "Complete washing machine repair and service",
-    color: "from-green-500 to-emerald-500",
-  },
-  {
-    icon: Microwave,
-    title: "Microwave",
-    description: "Quick microwave repair and maintenance",
-    color: "from-orange-500 to-red-500",
-  },
-  {
-    icon: Wrench,
-    title: "Plumbing",
-    description: "24/7 emergency plumbing services",
-    color: "from-indigo-500 to-blue-500",
-  },
-  {
-    icon: Zap,
-    title: "Electrical",
-    description: "Certified electrical repair and installation",
-    color: "from-yellow-500 to-orange-500",
-  },
-  {
-    icon: PaintBucket,
-    title: "Painting",
-    description: "Professional painting services for homes and offices",
-    color: "from-pink-500 to-rose-500",
-  },
-  {
-    icon: Hammer,
-    title: "Carpentry",
-    description: "Custom carpentry and furniture repair",
-    color: "from-amber-600 to-orange-600",
-  },
-];
+import { ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { servicesData } from "@/lib/bookingData";
 
 export default function ServicesSection() {
+  const router = useRouter();
+
   return (
-    <section id="services" className="py-20 bg-white">
+    <section id="services" className="py-20 bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
-          className="text-center mb-16"
+          className="text-center mb-14"
         >
           <h2 className="text-4xl md:text-5xl font-bold gradient-text mb-4">
             Our Services
           </h2>
           <p className="text-xl text-gray-600">
-            Professional services for all your home needs
+            Tap a service to get started — choose your appliance &amp; book in
+            minutes
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {services.map((service, index) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {servicesData.map((service, index) => (
             <motion.div
               key={service.title}
-              initial={{ opacity: 0, y: 50 }}
+              initial={{ opacity: 0, y: 40 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: index * 0.1 }}
-              whileHover={{ y: -10 }}
-              className="group relative h-full"
+              transition={{ duration: 0.5, delay: index * 0.07 }}
+              whileHover={{ y: -6 }}
+              className="group relative h-64 rounded-2xl overflow-hidden cursor-pointer shadow-md hover:shadow-fixon-card transition-all duration-300"
+              onClick={() => router.push(`/services/${service.slug}`)}
             >
-              <div className="glass-effect rounded-2xl p-6 h-full hover:shadow-fixon-card transition-all duration-300 border-2 border-transparent hover:border-fixon-orange/30 flex flex-col">
-                <div
-                  className={`w-16 h-16 bg-gradient-to-br ${service.color} rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}
-                >
-                  <service.icon className="text-white" size={32} />
-                </div>
+              {/* Background image */}
+              <div
+                className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-110"
+                style={{ backgroundImage: `url(${service.image})` }}
+              />
 
-                <h3 className="text-xl font-bold text-gray-800 mb-2">
+              {/* Gradient overlay — always visible bottom, stronger on hover */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10 group-hover:from-black/90 group-hover:via-black/50 transition-all duration-300" />
+
+              {/* Service type badge */}
+              <div className="absolute top-3 left-3">
+                <div
+                  className={`w-10 h-10 bg-gradient-to-br ${service.color} rounded-xl flex items-center justify-center shadow-lg`}
+                >
+                  <service.icon className="text-white" size={20} />
+                </div>
+              </div>
+
+              {/* Count badge */}
+              <div className="absolute top-3 right-3">
+                <span className="text-xs font-semibold bg-white/20 backdrop-blur-sm text-white px-2 py-1 rounded-full border border-white/30">
+                  {service.machineTypes.length} types
+                </span>
+              </div>
+
+              {/* Bottom overlay text */}
+              <div className="absolute bottom-0 left-0 right-0 p-4">
+                <h3 className="text-lg font-bold text-white leading-tight mb-1">
                   {service.title}
                 </h3>
-
-                <p className="text-gray-600 mb-4 flex-grow">
+                <p className="text-white/75 text-xs leading-snug line-clamp-2 mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 translate-y-2 group-hover:translate-y-0">
                   {service.description}
                 </p>
-
-                <button className="flex items-center text-fixon-orange font-medium group-hover:gap-2 transition-all mt-auto">
-                  View Details
+                <div className="flex items-center gap-1 text-fixon-orange text-xs font-semibold">
+                  <span>Book Now</span>
                   <ArrowRight
-                    size={18}
-                    className="ml-1 group-hover:translate-x-1 transition-transform"
+                    size={14}
+                    className="group-hover:translate-x-1 transition-transform"
                   />
-                </button>
-
-                <div className="absolute inset-0 rounded-2xl bg-fixon-gradient opacity-0 group-hover:opacity-5 transition-opacity" />
+                </div>
               </div>
             </motion.div>
           ))}

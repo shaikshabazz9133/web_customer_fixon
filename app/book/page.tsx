@@ -1,0 +1,986 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Calendar,
+  Clock,
+  MapPin,
+  User,
+  CheckCircle,
+  ChevronLeft,
+  ChevronRight,
+  Phone,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  IndianRupee,
+  Shield,
+  Loader2,
+} from "lucide-react";
+
+interface BookingSelection {
+  service: string;
+  serviceSlug: string;
+  serviceColor: string;
+  machineType: string;
+  machineSlug: string;
+  machineIcon: string;
+  serviceTypeName: string;
+  serviceTypePrice: number;
+  serviceTypeDescription: string;
+  serviceTypeDuration: string;
+  selectedDate?: string; // ISO string — pre-filled from service page
+  selectedTime?: string; // e.g. "10:00 AM"
+}
+
+interface UserData {
+  name: string;
+  email: string;
+  phone?: string;
+}
+
+const TIME_SLOTS = [
+  "8:00 AM – 10:00 AM",
+  "10:00 AM – 12:00 PM",
+  "12:00 PM – 2:00 PM",
+  "2:00 PM – 4:00 PM",
+  "4:00 PM – 6:00 PM",
+  "6:00 PM – 8:00 PM",
+];
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// ─── Mini Calendar ─────────────────────────────────────────────────────────
+function CalendarPicker({
+  selectedDate,
+  onSelect,
+}: {
+  selectedDate: Date | null;
+  onSelect: (d: Date) => void;
+}) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const [viewYear, setViewYear] = useState(today.getFullYear());
+  const [viewMonth, setViewMonth] = useState(today.getMonth());
+
+  const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  const prevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else setViewMonth((m) => m - 1);
+  };
+  const nextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else setViewMonth((m) => m + 1);
+  };
+
+  const cells: (number | null)[] = [
+    ...Array(firstDay).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 p-4 select-none">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4">
+        <button
+          onClick={prevMonth}
+          className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
+        >
+          <ChevronLeft size={18} />
+        </button>
+        <span className="font-bold text-gray-800">
+          {MONTHS[viewMonth]} {viewYear}
+        </span>
+        <button
+          onClick={nextMonth}
+          className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+
+      {/* Day headers */}
+      <div className="grid grid-cols-7 mb-2">
+        {DAYS.map((d) => (
+          <div
+            key={d}
+            className="text-center text-xs font-semibold text-gray-400 py-1"
+          >
+            {d}
+          </div>
+        ))}
+      </div>
+
+      {/* Date cells */}
+      <div className="grid grid-cols-7 gap-y-1">
+        {cells.map((day, idx) => {
+          if (!day) return <div key={idx} />;
+          const date = new Date(viewYear, viewMonth, day);
+          date.setHours(0, 0, 0, 0);
+          const isPast = date < today;
+          const isSelected =
+            selectedDate &&
+            selectedDate.getFullYear() === viewYear &&
+            selectedDate.getMonth() === viewMonth &&
+            selectedDate.getDate() === day;
+          const isToday =
+            today.getFullYear() === viewYear &&
+            today.getMonth() === viewMonth &&
+            today.getDate() === day;
+
+          return (
+            <button
+              key={idx}
+              disabled={isPast}
+              onClick={() => onSelect(new Date(viewYear, viewMonth, day))}
+              className={`
+                h-9 w-full rounded-full text-sm font-medium transition-all
+                ${isPast ? "text-gray-300 cursor-not-allowed" : "hover:bg-fixon-orange/10 cursor-pointer"}
+                ${isSelected ? "bg-fixon-gradient text-white shadow-fixon-glow hover:bg-none" : ""}
+                ${isToday && !isSelected ? "border-2 border-fixon-orange text-fixon-orange font-bold" : ""}
+                ${!isSelected && !isToday && !isPast ? "text-gray-700" : ""}
+              `}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Auth Form ──────────────────────────────────────────────────────────────
+function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
+  const [isLogin, setIsLogin] = useState(true);
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    password: "",
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setTimeout(() => {
+      const user: UserData = {
+        name: form.name || form.email.split("@")[0],
+        email: form.email,
+        phone: form.phone,
+      };
+      localStorage.setItem("fixon_user", JSON.stringify(user));
+      onSuccess(user);
+    }, 1000);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-white rounded-2xl border border-gray-200 overflow-hidden"
+    >
+      {/* Tabs */}
+      <div className="flex border-b border-gray-100">
+        {["Login", "Sign Up"].map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setIsLogin(tab === "Login")}
+            className={`flex-1 py-4 text-sm font-semibold transition-colors ${
+              (tab === "Login") === isLogin
+                ? "text-fixon-orange border-b-2 border-fixon-orange"
+                : "text-gray-500 hover:text-gray-700"
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+
+      <div className="p-6">
+        <div className="flex items-center gap-3 p-3 bg-amber-50 rounded-xl mb-5 border border-amber-100">
+          <Shield size={18} className="text-amber-500 flex-shrink-0" />
+          <p className="text-xs text-amber-700">
+            {isLogin
+              ? "Login to continue booking and manage your orders."
+              : "Create a free account to book services and track orders."}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!isLogin && (
+            <div className="relative">
+              <User
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
+              <input
+                type="text"
+                placeholder="Full Name"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+              />
+            </div>
+          )}
+          <div className="relative">
+            <Mail
+              size={16}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type="email"
+              placeholder="Email Address"
+              required
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            />
+          </div>
+          {!isLogin && (
+            <div className="relative">
+              <Phone
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
+              <input
+                type="tel"
+                placeholder="Phone Number"
+                required
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+              />
+            </div>
+          )}
+          <div className="relative">
+            <Lock
+              size={16}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type={showPw ? "text" : "password"}
+              placeholder="Password"
+              required
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              className="w-full pl-9 pr-10 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPw(!showPw)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+            >
+              {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            type="submit"
+            disabled={loading}
+            className="w-full py-3 bg-fixon-gradient text-white font-semibold rounded-xl hover:shadow-fixon-glow transition-all flex items-center justify-center gap-2"
+          >
+            {loading && <Loader2 size={18} className="animate-spin" />}
+            {loading
+              ? "Please wait…"
+              : isLogin
+                ? "Login & Continue"
+                : "Create Account & Continue"}
+          </motion.button>
+        </form>
+      </div>
+    </motion.div>
+  );
+}
+
+// ─── Address Form ───────────────────────────────────────────────────────────
+function AddressForm({
+  user,
+  address,
+  onChange,
+}: {
+  user: UserData;
+  address: AddressData;
+  onChange: (a: AddressData) => void;
+}) {
+  const set =
+    (key: keyof AddressData) => (e: React.ChangeEvent<HTMLInputElement>) =>
+      onChange({ ...address, [key]: e.target.value });
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            Full Name *
+          </label>
+          <input
+            type="text"
+            value={address.name}
+            onChange={set("name")}
+            placeholder="Your full name"
+            required
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            Phone Number *
+          </label>
+          <input
+            type="tel"
+            value={address.phone}
+            onChange={set("phone")}
+            placeholder="10-digit mobile number"
+            required
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1.5">
+          Flat / House No., Building *
+        </label>
+        <input
+          type="text"
+          value={address.flat}
+          onChange={set("flat")}
+          placeholder="e.g. Flat 4B, Sunrise Apartments"
+          required
+          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1.5">
+          Street / Area / Colony *
+        </label>
+        <input
+          type="text"
+          value={address.area}
+          onChange={set("area")}
+          placeholder="e.g. MG Road, Banjara Hills"
+          required
+          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1.5">
+          Landmark (Optional)
+        </label>
+        <input
+          type="text"
+          value={address.landmark}
+          onChange={set("landmark")}
+          placeholder="e.g. Near Inorbit Mall"
+          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            City *
+          </label>
+          <input
+            type="text"
+            value={address.city}
+            onChange={set("city")}
+            placeholder="City"
+            required
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            State *
+          </label>
+          <input
+            type="text"
+            value={address.state}
+            onChange={set("state")}
+            placeholder="State"
+            required
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            PIN Code *
+          </label>
+          <input
+            type="text"
+            value={address.pin}
+            onChange={set("pin")}
+            placeholder="6-digit PIN"
+            maxLength={6}
+            required
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Types ──────────────────────────────────────────────────────────────────
+interface AddressData {
+  name: string;
+  phone: string;
+  flat: string;
+  area: string;
+  landmark: string;
+  city: string;
+  state: string;
+  pin: string;
+}
+
+const emptyAddress = (): AddressData => ({
+  name: "",
+  phone: "",
+  flat: "",
+  area: "",
+  landmark: "",
+  city: "",
+  state: "",
+  pin: "",
+});
+
+// ─── Step indicator ─────────────────────────────────────────────────────────
+const STEPS = [
+  { id: 1, label: "Date & Time" },
+  { id: 2, label: "Login" },
+  { id: 3, label: "Address" },
+  { id: 4, label: "Confirm" },
+];
+
+// ─── Main Page ───────────────────────────────────────────────────────────────
+export default function BookPage() {
+  const router = useRouter();
+
+  const [selection, setSelection] = useState<BookingSelection | null>(null);
+  const [user, setUser] = useState<UserData | null>(null);
+  const [step, setStep] = useState(1); // 1=datetime, 2=auth, 3=address, 4=confirm
+  const [loadingUser, setLoadingUser] = useState(true);
+
+  // DateTime state
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<string>("");
+
+  // Address state
+  const [address, setAddress] = useState<AddressData>(emptyAddress());
+
+  // Determine effective steps (skip step 2 if already logged in)
+  // steps: 1=datetime, then if logged: 3=address, else 2=auth, 3=address, 4=confirm
+  // We track logical step 1-4 but skip auth (step 2) if logged in
+
+  useEffect(() => {
+    // load selection
+    const stored = localStorage.getItem("fixon_booking_selection");
+    let parsed: BookingSelection | null = null;
+    if (stored) {
+      parsed = JSON.parse(stored) as BookingSelection;
+      setSelection(parsed);
+      // If date+time were pre-selected on the service page, restore them
+      if (parsed.selectedDate) setSelectedDate(new Date(parsed.selectedDate));
+      if (parsed.selectedTime) setSelectedSlot(parsed.selectedTime);
+    }
+    // load user
+    const storedUser = localStorage.getItem("fixon_user");
+    let loggedInUser: UserData | null = null;
+    if (storedUser) {
+      loggedInUser = JSON.parse(storedUser);
+      setUser(loggedInUser);
+      setAddress((a) => ({
+        ...a,
+        name: loggedInUser!.name,
+        phone: loggedInUser!.phone || "",
+      }));
+    }
+    // Skip step 1 (datetime) if already filled in from service page
+    if (parsed?.selectedDate && parsed?.selectedTime) {
+      setStep(loggedInUser ? 3 : 2);
+    }
+    setLoadingUser(false);
+  }, []);
+
+  const handleDateTimeNext = () => {
+    if (!selectedDate || !selectedSlot) return;
+    if (user) {
+      setStep(3); // skip auth
+    } else {
+      setStep(2);
+    }
+  };
+
+  const handleAuthSuccess = useCallback((u: UserData) => {
+    setUser(u);
+    setAddress((a) => ({ ...a, name: u.name, phone: u.phone || "" }));
+    setStep(3);
+  }, []);
+
+  const isAddressValid = () =>
+    address.name.trim() &&
+    address.phone.trim() &&
+    address.flat.trim() &&
+    address.area.trim() &&
+    address.city.trim() &&
+    address.state.trim() &&
+    address.pin.trim().length === 6;
+
+  const formatDate = (d: Date) =>
+    d.toLocaleDateString("en-IN", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+  if (loadingUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 size={40} className="animate-spin text-fixon-orange" />
+      </div>
+    );
+  }
+
+  if (!selection) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-gray-600 text-lg">No booking selection found.</p>
+        <Link
+          href="/"
+          className="px-6 py-3 bg-fixon-gradient text-white rounded-xl font-semibold"
+        >
+          Browse Services
+        </Link>
+      </div>
+    );
+  }
+
+  // Visible steps depend on auth
+  const visibleSteps = user
+    ? [
+        { id: 1, label: "Date & Time" },
+        { id: 3, label: "Address" },
+        { id: 4, label: "Confirm" },
+      ]
+    : STEPS;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      {/* Top Bar */}
+      <div className="sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <button
+            onClick={() => {
+              if (step === 1) router.back();
+              else if (step === 2) setStep(1);
+              else if (step === 3) setStep(user ? 1 : 2);
+              else if (step === 4) setStep(3);
+            }}
+            className="flex items-center gap-2 text-gray-600 hover:text-gray-800 transition-colors"
+          >
+            <ArrowLeft size={20} />
+            <span className="text-sm font-medium">Back</span>
+          </button>
+          <Link
+            href="/"
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+          >
+            <div className="w-8 h-8 bg-fixon-gradient rounded-lg flex items-center justify-center">
+              <span className="text-white font-bold text-sm">F</span>
+            </div>
+            <span className="font-bold gradient-text text-lg">Fixon</span>
+          </Link>
+        </div>
+      </div>
+
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* ── Left column: Steps ── */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Progress */}
+            <div className="flex items-center gap-2">
+              {visibleSteps.map((s, idx) => {
+                const isActive = s.id === step;
+                const isDone = s.id < step;
+                return (
+                  <div
+                    key={s.id}
+                    className="flex items-center gap-2 flex-1 last:flex-none"
+                  >
+                    <div className="flex flex-col items-center gap-1">
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
+                          isDone
+                            ? "bg-green-500 text-white"
+                            : isActive
+                              ? "bg-fixon-gradient text-white shadow-fixon-glow"
+                              : "bg-gray-200 text-gray-400"
+                        }`}
+                      >
+                        {isDone ? <CheckCircle size={16} /> : idx + 1}
+                      </div>
+                      <span
+                        className={`text-xs font-medium ${
+                          isActive
+                            ? "text-fixon-orange"
+                            : isDone
+                              ? "text-green-600"
+                              : "text-gray-400"
+                        }`}
+                      >
+                        {s.label}
+                      </span>
+                    </div>
+                    {idx < visibleSteps.length - 1 && (
+                      <div
+                        className={`h-0.5 flex-1 mb-4 rounded ${
+                          isDone ? "bg-green-400" : "bg-gray-200"
+                        }`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ── Step 1: Date & Time ── */}
+            <AnimatePresence mode="wait">
+              {step === 1 && (
+                <motion.div
+                  key="step1"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-6"
+                >
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 mb-1">
+                      <Calendar size={22} className="text-fixon-orange" />
+                      Select Date
+                    </h2>
+                    <p className="text-sm text-gray-500">
+                      Choose a date for your service appointment.
+                    </p>
+                  </div>
+
+                  <CalendarPicker
+                    selectedDate={selectedDate}
+                    onSelect={setSelectedDate}
+                  />
+
+                  {selectedDate && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="space-y-4"
+                    >
+                      <div>
+                        <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2 mb-3">
+                          <Clock size={20} className="text-fixon-orange" />
+                          Select Time Slot
+                        </h3>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                          {TIME_SLOTS.map((slot) => (
+                            <button
+                              key={slot}
+                              onClick={() => setSelectedSlot(slot)}
+                              className={`py-3 px-3 rounded-xl border-2 text-sm font-medium transition-all ${
+                                selectedSlot === slot
+                                  ? "border-fixon-orange bg-fixon-orange/10 text-fixon-orange"
+                                  : "border-gray-200 hover:border-fixon-orange/50 text-gray-700"
+                              }`}
+                            >
+                              {slot}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleDateTimeNext}
+                    disabled={!selectedDate || !selectedSlot}
+                    className="w-full py-4 bg-fixon-gradient text-white font-semibold rounded-xl hover:shadow-fixon-glow transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Continue
+                  </motion.button>
+                </motion.div>
+              )}
+
+              {/* ── Step 2: Auth ── */}
+              {step === 2 && (
+                <motion.div
+                  key="step2"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-4"
+                >
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 mb-1">
+                      <User size={22} className="text-fixon-orange" />
+                      Login or Sign Up
+                    </h2>
+                    <p className="text-sm text-gray-500">
+                      You need to be logged in to complete the booking.
+                    </p>
+                  </div>
+                  <AuthForm onSuccess={handleAuthSuccess} />
+                </motion.div>
+              )}
+
+              {/* ── Step 3: Address ── */}
+              {step === 3 && (
+                <motion.div
+                  key="step3"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-6"
+                >
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 mb-1">
+                      <MapPin size={22} className="text-fixon-orange" />
+                      Service Address
+                    </h2>
+                    <p className="text-sm text-gray-500">
+                      Where should our technician come?
+                    </p>
+                  </div>
+
+                  {user && (
+                    <div className="flex items-center gap-3 p-3 bg-green-50 rounded-xl border border-green-100">
+                      <CheckCircle
+                        size={18}
+                        className="text-green-500 flex-shrink-0"
+                      />
+                      <p className="text-sm text-green-700">
+                        Logged in as{" "}
+                        <span className="font-semibold">{user.name}</span> (
+                        {user.email})
+                      </p>
+                    </div>
+                  )}
+
+                  <AddressForm
+                    user={user!}
+                    address={address}
+                    onChange={setAddress}
+                  />
+
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setStep(4)}
+                    disabled={!isAddressValid()}
+                    className="w-full py-4 bg-fixon-gradient text-white font-semibold rounded-xl hover:shadow-fixon-glow transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Review Booking
+                  </motion.button>
+                </motion.div>
+              )}
+
+              {/* ── Step 4: Confirm ── */}
+              {step === 4 && (
+                <motion.div
+                  key="step4"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-6"
+                >
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 mb-1">
+                      <CheckCircle size={22} className="text-fixon-orange" />
+                      Review & Confirm
+                    </h2>
+                    <p className="text-sm text-gray-500">
+                      Please review your booking details before confirming.
+                    </p>
+                  </div>
+
+                  {/* Summary Card */}
+                  <div className="bg-white rounded-2xl border border-gray-200 divide-y divide-gray-100">
+                    <SummaryRow label="Service" value={selection.service} />
+                    <SummaryRow
+                      label="Machine Type"
+                      value={`${selection.machineIcon} ${selection.machineType}`}
+                    />
+                    <SummaryRow
+                      label="Service Type"
+                      value={selection.serviceTypeName}
+                    />
+                    <SummaryRow
+                      label="Date"
+                      value={selectedDate ? formatDate(selectedDate) : ""}
+                    />
+                    <SummaryRow label="Time Slot" value={selectedSlot} />
+                    <SummaryRow
+                      label="Customer"
+                      value={`${address.name} · ${address.phone}`}
+                    />
+                    <SummaryRow
+                      label="Address"
+                      value={`${address.flat}, ${address.area}${address.landmark ? `, Near ${address.landmark}` : ""}, ${address.city}, ${address.state} – ${address.pin}`}
+                    />
+                    <div className="flex items-center justify-between px-6 py-4">
+                      <span className="text-gray-500 text-sm font-medium">
+                        Estimated Price
+                      </span>
+                      <span className="text-xl font-extrabold gradient-text flex items-center gap-0.5">
+                        <IndianRupee size={16} />
+                        {selection.serviceTypePrice.toLocaleString("en-IN")}
+                        <span className="text-xs font-normal text-gray-400 ml-1">
+                          onwards
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => {
+                      localStorage.removeItem("fixon_booking_selection");
+                      router.push("/dashboard");
+                    }}
+                    className="w-full py-4 bg-fixon-gradient text-white font-bold rounded-xl hover:shadow-fixon-glow transition-all text-lg"
+                  >
+                    Confirm Booking
+                  </motion.button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* ── Right column: Order Summary ── */}
+          <div className="hidden lg:block">
+            <div className="sticky top-24">
+              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+                <div
+                  className={`h-2 bg-gradient-to-r ${selection.serviceColor}`}
+                />
+                <div className="p-5">
+                  <h3 className="font-bold text-gray-400 mb-4 text-sm uppercase tracking-wide">
+                    Order Summary
+                  </h3>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                      <span className="text-2xl">{selection.machineIcon}</span>
+                      <div>
+                        <p className="font-semibold text-gray-800 text-sm">
+                          {selection.machineType}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {selection.service}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-fixon-orange/5 rounded-xl border border-fixon-orange/20">
+                      <p className="font-bold text-gray-800 text-sm">
+                        {selection.serviceTypeName}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        {selection.serviceTypeDescription}
+                      </p>
+                      <div className="flex items-center justify-between mt-2">
+                        <span className="text-xs text-gray-400 flex items-center gap-1">
+                          <Clock size={11} /> {selection.serviceTypeDuration}
+                        </span>
+                        <span className="font-bold text-fixon-orange text-sm">
+                          ₹{selection.serviceTypePrice.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+
+                    {selectedDate && (
+                      <div className="p-3 bg-gray-50 rounded-xl">
+                        <p className="text-xs text-gray-500 flex items-center gap-1">
+                          <Calendar size={12} /> {formatDate(selectedDate)}
+                        </p>
+                        {selectedSlot && (
+                          <p className="text-xs text-gray-500 flex items-center gap-1 mt-1">
+                            <Clock size={12} /> {selectedSlot}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {address.city && (
+                      <div className="p-3 bg-gray-50 rounded-xl">
+                        <p className="text-xs text-gray-500 flex items-center gap-1">
+                          <MapPin size={12} /> {address.city}
+                          {address.state ? `, ${address.state}` : ""}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Helper
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start justify-between px-6 py-4 gap-4">
+      <span className="text-gray-500 text-sm font-medium flex-shrink-0 w-28">
+        {label}
+      </span>
+      <span className="text-gray-800 text-sm font-semibold text-right">
+        {value}
+      </span>
+    </div>
+  );
+}

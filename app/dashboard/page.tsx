@@ -1,58 +1,58 @@
-'use client'
+"use client";
 
-import Link from 'next/link'
-import { motion } from 'framer-motion'
-import { 
-  Calendar, 
-  Clock, 
-  MapPin, 
-  User, 
-  Settings, 
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  User,
+  Settings,
   LogOut,
   ChevronRight,
-  X
-} from 'lucide-react'
+  X,
+} from "lucide-react";
 
 export default function DashboardPage() {
   const upcomingBookings = [
     {
       id: 1,
-      service: 'AC Repair',
-      machineType: 'Split AC',
-      date: '2026-02-25',
-      time: '9:00 AM - 12:00 PM',
-      technician: 'Ramesh Kumar',
-      status: 'Confirmed',
-      address: '123, MG Road, Mumbai',
+      service: "AC Repair",
+      machineType: "Split AC",
+      date: "2026-02-25",
+      time: "9:00 AM - 12:00 PM",
+      technician: "Ramesh Kumar",
+      status: "Confirmed",
+      address: "123, MG Road, Mumbai",
     },
     {
       id: 2,
-      service: 'Washing Machine',
-      machineType: 'Front Load',
-      date: '2026-02-28',
-      time: '3:00 PM - 6:00 PM',
-      technician: 'Pending Assignment',
-      status: 'Pending',
-      address: '456, Park Street, Mumbai',
+      service: "Washing Machine",
+      machineType: "Front Load",
+      date: "2026-02-28",
+      time: "3:00 PM - 6:00 PM",
+      technician: "Pending Assignment",
+      status: "Pending",
+      address: "456, Park Street, Mumbai",
     },
-  ]
+  ];
 
   const bookingHistory = [
     {
       id: 3,
-      service: 'Refrigerator Repair',
-      date: '2026-02-10',
-      status: 'Completed',
-      amount: '₹800',
+      service: "Refrigerator Repair",
+      date: "2026-02-10",
+      status: "Completed",
+      amount: "₹800",
     },
     {
       id: 4,
-      service: 'Plumbing',
-      date: '2026-01-15',
-      status: 'Completed',
-      amount: '₹500',
+      service: "Plumbing",
+      date: "2026-01-15",
+      status: "Completed",
+      amount: "₹500",
     },
-  ]
+  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
@@ -60,7 +60,12 @@ export default function DashboardPage() {
       <div className="bg-fixon-gradient text-white py-6 px-4">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <div>
-            <Link href="/" className="text-2xl font-bold">Fixon</Link>
+            <Link
+              href="/"
+              className="text-2xl font-bold hover:opacity-80 transition-opacity cursor-pointer"
+            >
+              Fixon
+            </Link>
             <p className="text-white/80 text-sm">Dashboard</p>
           </div>
           <button className="p-2 hover:bg-white/10 rounded-lg transition-colors">
@@ -83,28 +88,40 @@ export default function DashboardPage() {
               </div>
 
               <nav className="space-y-2">
-                <Link href="/dashboard" className="flex items-center justify-between p-3 bg-fixon-gradient/10 text-fixon-red rounded-xl font-medium">
+                <Link
+                  href="/dashboard"
+                  className="flex items-center justify-between p-3 bg-fixon-gradient/10 text-fixon-red rounded-xl font-medium"
+                >
                   <span className="flex items-center">
                     <Calendar className="mr-2" size={20} />
                     My Bookings
                   </span>
                   <ChevronRight size={18} />
                 </Link>
-                <Link href="/dashboard/addresses" className="flex items-center justify-between p-3 hover:bg-gray-100 rounded-xl transition-colors">
+                <Link
+                  href="/dashboard/addresses"
+                  className="flex items-center justify-between p-3 hover:bg-gray-100 rounded-xl transition-colors"
+                >
                   <span className="flex items-center">
                     <MapPin className="mr-2" size={20} />
                     Addresses
                   </span>
                   <ChevronRight size={18} />
                 </Link>
-                <Link href="/dashboard/profile" className="flex items-center justify-between p-3 hover:bg-gray-100 rounded-xl transition-colors">
+                <Link
+                  href="/dashboard/profile"
+                  className="flex items-center justify-between p-3 hover:bg-gray-100 rounded-xl transition-colors"
+                >
                   <span className="flex items-center">
                     <User className="mr-2" size={20} />
                     Profile
                   </span>
                   <ChevronRight size={18} />
                 </Link>
-                <Link href="/dashboard/settings" className="flex items-center justify-between p-3 hover:bg-gray-100 rounded-xl transition-colors">
+                <Link
+                  href="/dashboard/settings"
+                  className="flex items-center justify-between p-3 hover:bg-gray-100 rounded-xl transition-colors"
+                >
                   <span className="flex items-center">
                     <Settings className="mr-2" size={20} />
                     Settings
@@ -119,7 +136,10 @@ export default function DashboardPage() {
           <div className="lg:col-span-3 space-y-6">
             {/* Quick Actions */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Link href="/booking" className="glass-effect rounded-2xl p-6 hover:shadow-fixon-card transition-all group">
+              <Link
+                href="/booking"
+                className="glass-effect rounded-2xl p-6 hover:shadow-fixon-card transition-all group"
+              >
                 <div className="w-12 h-12 bg-fixon-gradient rounded-xl flex items-center justify-center mb-3">
                   <Calendar className="text-white" size={24} />
                 </div>
@@ -132,7 +152,9 @@ export default function DashboardPage() {
                   <Clock className="text-white" size={24} />
                 </div>
                 <h3 className="font-bold mb-1">Track Service</h3>
-                <p className="text-sm text-gray-600">View live technician location</p>
+                <p className="text-sm text-gray-600">
+                  View live technician location
+                </p>
               </div>
 
               <div className="glass-effect rounded-2xl p-6">
@@ -156,21 +178,28 @@ export default function DashboardPage() {
                   >
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <h3 className="text-xl font-bold text-gray-800">{booking.service}</h3>
+                        <h3 className="text-xl font-bold text-gray-800">
+                          {booking.service}
+                        </h3>
                         <p className="text-gray-600">{booking.machineType}</p>
                       </div>
-                      <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                        booking.status === 'Confirmed' 
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-yellow-100 text-yellow-700'
-                      }`}>
+                      <span
+                        className={`px-3 py-1 rounded-full text-sm font-medium ${
+                          booking.status === "Confirmed"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-yellow-100 text-yellow-700"
+                        }`}
+                      >
                         {booking.status}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                       <div className="flex items-center text-gray-600">
-                        <Calendar className="mr-2 text-fixon-orange" size={18} />
+                        <Calendar
+                          className="mr-2 text-fixon-orange"
+                          size={18}
+                        />
                         {booking.date}
                       </div>
                       <div className="flex items-center text-gray-600">
@@ -214,8 +243,12 @@ export default function DashboardPage() {
                       <p className="text-sm text-gray-600">{booking.date}</p>
                     </div>
                     <div className="text-right">
-                      <span className="block text-green-600 font-bold">{booking.amount}</span>
-                      <span className="text-sm text-gray-500">{booking.status}</span>
+                      <span className="block text-green-600 font-bold">
+                        {booking.amount}
+                      </span>
+                      <span className="text-sm text-gray-500">
+                        {booking.status}
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -225,5 +258,5 @@ export default function DashboardPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }

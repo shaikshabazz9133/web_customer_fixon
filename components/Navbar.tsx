@@ -20,15 +20,28 @@ export default function Navbar() {
       setScrolled(window.scrollY > 50);
     };
     window.addEventListener("scroll", handleScroll);
+
+    // Restore user session from localStorage
+    const stored = localStorage.getItem("fixon_user");
+    if (stored) {
+      try {
+        setUser(JSON.parse(stored));
+      } catch {
+        localStorage.removeItem("fixon_user");
+      }
+    }
+
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   const handleLoginSuccess = (userData: { name: string; email: string }) => {
     setUser(userData);
+    localStorage.setItem("fixon_user", JSON.stringify(userData));
   };
 
   const handleLogout = () => {
     setUser(null);
+    localStorage.removeItem("fixon_user");
   };
 
   const handleNavClick = (href: string, e: React.MouseEvent) => {
@@ -52,7 +65,7 @@ export default function Navbar() {
   const navItems = [
     { name: "Home", href: "/" },
     { name: "Services", href: "#services" },
-    { name: "Book Now", href: "#booking" },
+    { name: "Book Now", href: "#services" },
     { name: "About Us", href: "#about" },
     { name: "Contact", href: "#contact" },
   ];

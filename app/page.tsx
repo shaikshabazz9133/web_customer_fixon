@@ -1,6 +1,5 @@
 import Navbar from "@/components/Navbar";
 import HeroCarousel from "@/components/HeroCarousel";
-import FloatingBookingCard from "@/components/FloatingBookingCard";
 import ServicesSection from "@/components/ServicesSection";
 import HowItWorks from "@/components/HowItWorks";
 import CustomerReviews from "@/components/CustomerReviews";
@@ -14,12 +13,11 @@ export default function Home() {
     <main className="min-h-screen">
       <Navbar />
 
-      <div id="booking" className="relative pb-32 md:pb-28">
+      <div>
         <HeroCarousel />
-        <FloatingBookingCard />
       </div>
 
-      <div className="mt-24 md:mt-32">
+      <div>
         <ServicesSection />
         <HowItWorks />
         <CustomerReviews />
