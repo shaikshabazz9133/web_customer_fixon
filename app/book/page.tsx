@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
@@ -22,6 +22,7 @@ import {
   Shield,
   Loader2,
 } from "lucide-react";
+import { getCustomerDetails, createOrder, login, signup } from "@/lib/api";
 
 interface BookingSelection {
   service: string;
@@ -42,6 +43,7 @@ interface UserData {
   name: string;
   email: string;
   phone?: string;
+  profile_pic?: string;
 }
 
 const TIME_SLOTS = [
@@ -178,29 +180,78 @@ function CalendarPicker({
 }
 
 // ─── Auth Form ──────────────────────────────────────────────────────────────
-function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
+function AuthForm({
+  onSuccess,
+  showToast,
+}: {
+  onSuccess: (user: UserData) => void;
+  showToast: (type: "success" | "error" | "info", msg: string) => void;
+}) {
   const [isLogin, setIsLogin] = useState(true);
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
     name: "",
-    email: "",
-    phone: "",
+    mobile: "",
     password: "",
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      const user: UserData = {
-        name: form.name || form.email.split("@")[0],
-        email: form.email,
-        phone: form.phone,
-      };
-      localStorage.setItem("fixon_user", JSON.stringify(user));
-      onSuccess(user);
-    }, 1000);
+    try {
+      if (isLogin) {
+        if (!form.mobile || !form.password) {
+          showToast("error", "Please enter mobile and password");
+          setLoading(false);
+          return;
+        }
+        await login(form.mobile, form.password);
+        showToast("success", "Logged in successfully");
+        const details = await getCustomerDetails();
+        const c = Array.isArray(details) ? details[0] : details;
+        const user: UserData = {
+          name: c?.username || form.mobile,
+          email: c?.email || "",
+          phone: c?.mobile || form.mobile,
+        } as any;
+        try {
+          localStorage.setItem("fixon_user", JSON.stringify(user));
+        } catch {}
+        onSuccess(user);
+      } else {
+        if (!form.name || !form.mobile || !form.password) {
+          showToast("error", "Please fill name, mobile and password");
+          setLoading(false);
+          return;
+        }
+        const body = {
+          username: form.name,
+          mobile: form.mobile,
+          email: `${form.mobile}@noemail.fixon`,
+          password: form.password,
+        };
+        await signup(body);
+        showToast("success", "Account created — logged in");
+        await login(form.mobile, form.password);
+        const details = await getCustomerDetails();
+        const c = Array.isArray(details) ? details[0] : details;
+        const user: UserData = {
+          name: c?.username || form.name,
+          email: c?.email || "",
+          phone: c?.mobile || form.mobile,
+        } as any;
+        try {
+          localStorage.setItem("fixon_user", JSON.stringify(user));
+        } catch {}
+        onSuccess(user);
+      }
+    } catch (err: any) {
+      console.error(err);
+      showToast("error", err?.message || "Authentication failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -254,35 +305,19 @@ function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
             </div>
           )}
           <div className="relative">
-            <Mail
+            <Phone
               size={16}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
             <input
-              type="email"
-              placeholder="Email Address"
+              type="tel"
+              placeholder="Mobile Number"
               required
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              value={form.mobile}
+              onChange={(e) => setForm({ ...form, mobile: e.target.value })}
               className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
             />
           </div>
-          {!isLogin && (
-            <div className="relative">
-              <Phone
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                type="tel"
-                placeholder="Phone Number"
-                required
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
-              />
-            </div>
-          )}
           <div className="relative">
             <Lock
               size={16}
@@ -338,6 +373,77 @@ function AddressForm({
   const set =
     (key: keyof AddressData) => (e: React.ChangeEvent<HTMLInputElement>) =>
       onChange({ ...address, [key]: e.target.value });
+  // Google Places Autocomplete for full address
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const key = "AIzaSyBhXIILVsHoo0FDym93WcZkryavuEOXJv0";
+    const src = `https://maps.googleapis.com/maps/api/js?key=${key}&libraries=places`;
+    let mounted = true;
+    function initAutocomplete() {
+      if (!mounted) return;
+      try {
+        // @ts-ignore
+        const google = (window as any).google;
+        if (!google || !inputRef.current) return;
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        const ac = new google.maps.places.Autocomplete(inputRef.current, {
+          types: ["geocode"],
+          fields: ["address_components", "formatted_address", "geometry"],
+        });
+        ac.addListener("place_changed", () => {
+          const place = ac.getPlace();
+          if (!place) return;
+          const formatted = place.formatted_address || "";
+          const comp: any[] = place.address_components || [];
+          let pincode = "";
+          let city = "";
+          let state = "";
+          for (const c of comp) {
+            if (c.types.includes("postal_code")) pincode = c.long_name;
+            if (c.types.includes("locality") || c.types.includes("postal_town"))
+              city = c.long_name;
+            if (c.types.includes("administrative_area_level_1"))
+              state = c.long_name;
+          }
+          const lat = place.geometry?.location?.lat?.() ?? null;
+          const lng = place.geometry?.location?.lng?.() ?? null;
+          onChange({
+            ...address,
+            address: formatted,
+            pin: pincode || address.pin,
+            city: city || address.city,
+            state: state || address.state,
+            lat: lat ? String(lat) : address.lat,
+            lng: lng ? String(lng) : address.lng,
+          });
+        });
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (typeof window !== "undefined" && !(window as any).google) {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (!existing) {
+        const s = document.createElement("script");
+        s.src = src;
+        s.async = true;
+        s.defer = true;
+        s.onload = initAutocomplete;
+        document.head.appendChild(s);
+      } else {
+        initAutocomplete();
+      }
+    } else {
+      initAutocomplete();
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [inputRef.current]);
 
   return (
     <div className="space-y-4">
@@ -357,7 +463,7 @@ function AddressForm({
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">
-            Phone Number *
+            Mobile *
           </label>
           <input
             type="tel"
@@ -372,30 +478,60 @@ function AddressForm({
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1.5">
-          Flat / House No., Building *
+          Full Address *
         </label>
         <input
+          ref={inputRef}
           type="text"
-          value={address.flat}
-          onChange={set("flat")}
-          placeholder="e.g. Flat 4B, Sunrise Apartments"
+          value={address.address}
+          onChange={(e) => onChange({ ...address, address: e.target.value })}
+          placeholder="Enter your complete address"
           required
           className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
         />
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1.5">
-          Street / Area / Colony *
-        </label>
-        <input
-          type="text"
-          value={address.area}
-          onChange={set("area")}
-          placeholder="e.g. MG Road, Banjara Hills"
-          required
-          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            Door No
+          </label>
+          <input
+            type="text"
+            value={address.door_no}
+            onChange={set("door_no")}
+            placeholder="Door / Flat No"
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            Street
+          </label>
+          <input
+            type="text"
+            value={address.street}
+            onChange={set("street")}
+            placeholder="Street name"
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            Pincode *
+          </label>
+          <input
+            type="text"
+            value={address.pin}
+            onChange={set("pin")}
+            placeholder="6-digit PIN"
+            maxLength={6}
+            required
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          />
+        </div>
       </div>
 
       <div>
@@ -411,47 +547,17 @@ function AddressForm({
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">
-            City *
-          </label>
-          <input
-            type="text"
-            value={address.city}
-            onChange={set("city")}
-            placeholder="City"
-            required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">
-            State *
-          </label>
-          <input
-            type="text"
-            value={address.state}
-            onChange={set("state")}
-            placeholder="State"
-            required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">
-            PIN Code *
-          </label>
-          <input
-            type="text"
-            value={address.pin}
-            onChange={set("pin")}
-            placeholder="6-digit PIN"
-            maxLength={6}
-            required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
-          />
-        </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1.5">
+          Issue (Optional)
+        </label>
+        <input
+          type="text"
+          value={address.issue}
+          onChange={(e) => onChange({ ...address, issue: e.target.value })}
+          placeholder="Brief issue description"
+          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+        />
       </div>
     </div>
   );
@@ -461,23 +567,31 @@ function AddressForm({
 interface AddressData {
   name: string;
   phone: string;
-  flat: string;
-  area: string;
+  address: string; // Full address
+  door_no: string;
+  street: string;
   landmark: string;
-  city: string;
-  state: string;
   pin: string;
+  city?: string;
+  state?: string;
+  issue?: string;
+  lat?: string;
+  lng?: string;
 }
 
 const emptyAddress = (): AddressData => ({
   name: "",
   phone: "",
-  flat: "",
-  area: "",
+  address: "",
+  door_no: "",
+  street: "",
   landmark: "",
+  pin: "",
   city: "",
   state: "",
-  pin: "",
+  issue: "",
+  lat: "",
+  lng: "",
 });
 
 // ─── Step indicator ─────────────────────────────────────────────────────────
@@ -496,6 +610,15 @@ export default function BookPage() {
   const [user, setUser] = useState<UserData | null>(null);
   const [step, setStep] = useState(1); // 1=datetime, 2=auth, 3=address, 4=confirm
   const [loadingUser, setLoadingUser] = useState(true);
+  // Toasts
+  const [toasts, setToasts] = useState<
+    { id: number; type: "success" | "error" | "info"; msg: string }[]
+  >([]);
+  const showToast = (type: "success" | "error" | "info", msg: string) => {
+    const id = Date.now();
+    setToasts((t) => [...t, { id, type, msg }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+  };
 
   // DateTime state
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -503,6 +626,7 @@ export default function BookPage() {
 
   // Address state
   const [address, setAddress] = useState<AddressData>(emptyAddress());
+  const [creatingOrder, setCreatingOrder] = useState(false);
 
   // Determine effective steps (skip step 2 if already logged in)
   // steps: 1=datetime, then if logged: 3=address, else 2=auth, 3=address, 4=confirm
@@ -530,6 +654,37 @@ export default function BookPage() {
         name: loggedInUser!.name,
         phone: loggedInUser!.phone || "",
       }));
+      // fetch latest customer details from API and patch into form
+      (async () => {
+        try {
+          const resp = await getCustomerDetails();
+          if (resp && resp.length) {
+            const c = resp[0];
+            const username = c.username || loggedInUser!.name;
+            const mobile = c.mobile || loggedInUser!.phone || "";
+            const email = c.email || loggedInUser!.email || "";
+            const addressStr = c.address || "";
+            const pincode = c.pincode || "";
+            setUser({ name: username, email, phone: mobile });
+            setAddress((a) => ({
+              ...a,
+              name: username,
+              phone: mobile,
+              address: addressStr,
+              pin: pincode,
+            }));
+            // persist minimal user info
+            try {
+              localStorage.setItem(
+                "fixon_user",
+                JSON.stringify({ name: username, email, phone: mobile }),
+              );
+            } catch {}
+          }
+        } catch (err) {
+          console.error("Failed to fetch customer details", err);
+        }
+      })();
     }
     // Skip step 1 (datetime) if already filled in from service page
     if (parsed?.selectedDate && parsed?.selectedTime) {
@@ -556,10 +711,7 @@ export default function BookPage() {
   const isAddressValid = () =>
     address.name.trim() &&
     address.phone.trim() &&
-    address.flat.trim() &&
-    address.area.trim() &&
-    address.city.trim() &&
-    address.state.trim() &&
+    address.address.trim() &&
     address.pin.trim().length === 6;
 
   const formatDate = (d: Date) =>
@@ -603,6 +755,7 @@ export default function BookPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      <Toasts items={toasts} />
       {/* Top Bar */}
       <div className="sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -767,7 +920,10 @@ export default function BookPage() {
                       You need to be logged in to complete the booking.
                     </p>
                   </div>
-                  <AuthForm onSuccess={handleAuthSuccess} />
+                  <AuthForm
+                    onSuccess={handleAuthSuccess}
+                    showToast={showToast}
+                  />
                 </motion.div>
               )}
 
@@ -814,9 +970,19 @@ export default function BookPage() {
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => setStep(4)}
-                    disabled={!isAddressValid()}
-                    className="w-full py-4 bg-fixon-gradient text-white font-semibold rounded-xl hover:shadow-fixon-glow transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    onClick={() => {
+                      if (!isAddressValid()) {
+                        try {
+                          showToast(
+                            "error",
+                            "Please fill Name, Mobile, Address and Pincode before continuing.",
+                          );
+                        } catch {}
+                        return;
+                      }
+                      setStep(4);
+                    }}
+                    className="w-full py-4 bg-fixon-gradient text-white font-semibold rounded-xl hover:shadow-fixon-glow transition-all"
                   >
                     Review Booking
                   </motion.button>
@@ -846,10 +1012,10 @@ export default function BookPage() {
                   {/* Summary Card */}
                   <div className="bg-white rounded-2xl border border-gray-200 divide-y divide-gray-100">
                     <SummaryRow label="Service" value={selection.service} />
-                    <SummaryRow
+                    {/* <SummaryRow
                       label="Machine Type"
                       value={`${selection.machineIcon} ${selection.machineType}`}
-                    />
+                    /> */}
                     <SummaryRow
                       label="Service Type"
                       value={selection.serviceTypeName}
@@ -865,7 +1031,7 @@ export default function BookPage() {
                     />
                     <SummaryRow
                       label="Address"
-                      value={`${address.flat}, ${address.area}${address.landmark ? `, Near ${address.landmark}` : ""}, ${address.city}, ${address.state} – ${address.pin}`}
+                      value={`${address.address}${address.door_no ? `, ${address.door_no}` : ""}${address.street ? `, ${address.street}` : ""}${address.landmark ? `, Near ${address.landmark}` : ""} – ${address.pin}`}
                     />
                     <div className="flex items-center justify-between px-6 py-4">
                       <span className="text-gray-500 text-sm font-medium">
@@ -884,13 +1050,87 @@ export default function BookPage() {
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => {
-                      localStorage.removeItem("fixon_booking_selection");
-                      router.push("/dashboard");
+                    onClick={async () => {
+                      if (!selection) return;
+                      setCreatingOrder(true);
+                      try {
+                        const service_date = selectedDate
+                          ? selectedDate.toISOString().split("T")[0]
+                          : (selection.selectedDate ?? "");
+                        const service_time =
+                          selectedSlot || selection.selectedTime || "";
+
+                        const orderBody = {
+                          service_id:
+                            (selection as any).service_id ??
+                            "696f222f18e47e5fdb4577ec",
+                          machine_id:
+                            (selection as any).machine_id ??
+                            "696f229118e47e5fdb4577fb",
+                          service_type_id:
+                            (selection as any).service_type_id ??
+                            (selection as any).selected_service_type_id ??
+                            "696f236118e47e5fdb457814",
+                          selected_service_type_id:
+                            (selection as any).selected_service_type_id ??
+                            "696f236118e47e5fdb457814",
+                          technician_id: null,
+                          service_name:
+                            selection.serviceTypeName || selection.service,
+                          partner_profile_pic:
+                            (user as any)?.profile_pic ||
+                            (selection as any).partner_profile_pic ||
+                            "",
+                          service_charge: String(
+                            selection.serviceTypePrice || "0",
+                          ),
+                          service_date,
+                          service_time,
+                          user_info: {
+                            name: address.name,
+                            email: (user && user.email) || "",
+                            mobile: address.phone,
+                            address: address.address,
+                            door_no: address.door_no || "",
+                            street_name: address.street || "",
+                            landmark: address.landmark || "",
+                            lat: address.lat || "",
+                            lng: address.lng || "",
+                            pincode: address.pin || "",
+                          },
+                          order_reason: address.issue || "",
+                        };
+
+                        await createOrder(orderBody);
+                        localStorage.removeItem("fixon_booking_selection");
+                        try {
+                          // show success toast if available
+                          // @ts-ignore
+                          if (typeof showToast === "function")
+                            showToast("success", "Booking confirmed");
+                        } catch {}
+                        router.push("/dashboard");
+                      } catch (err) {
+                        console.error("Failed to create order", err);
+                        try {
+                          // @ts-ignore
+                          if (typeof showToast === "function")
+                            showToast("error", "Failed to create order");
+                        } catch {}
+                      } finally {
+                        setCreatingOrder(false);
+                      }
                     }}
                     className="w-full py-4 bg-fixon-gradient text-white font-bold rounded-xl hover:shadow-fixon-glow transition-all text-lg"
                   >
-                    Confirm Booking
+                    {creatingOrder ? (
+                      <span className="flex items-center justify-center gap-2">
+                        <Loader2 size={18} className="animate-spin" />{" "}
+                        Confirming…
+                      </span>
+                    ) : (
+                      "Confirm Booking"
+                    )}
                   </motion.button>
                 </motion.div>
               )}
@@ -927,7 +1167,11 @@ export default function BookPage() {
                         {selection.serviceTypeName}
                       </p>
                       <p className="text-xs text-gray-500 mt-1">
-                        {selection.serviceTypeDescription}
+                        {selection.serviceTypeDescription
+                          ? selection.serviceTypeDescription
+                              .replace(/<[^>]*>/g, "")
+                              .trim()
+                          : ""}
                       </p>
                       <div className="flex items-center justify-between mt-2">
                         <span className="text-xs text-gray-400 flex items-center gap-1">
@@ -967,6 +1211,32 @@ export default function BookPage() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// Toast UI (rendered by BookPage)
+function Toasts({
+  items,
+}: {
+  items: { id: number; type: "success" | "error" | "info"; msg: string }[];
+}) {
+  return (
+    <div className="fixed right-4 top-20 z-50 flex flex-col gap-2">
+      {items.map((t) => (
+        <div
+          key={t.id}
+          className={`px-4 py-2 rounded-lg text-sm shadow-md text-white ${
+            t.type === "success"
+              ? "bg-green-500"
+              : t.type === "error"
+                ? "bg-red-500"
+                : "bg-blue-500"
+          }`}
+        >
+          {t.msg}
+        </div>
+      ))}
     </div>
   );
 }

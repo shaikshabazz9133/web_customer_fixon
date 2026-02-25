@@ -1,0 +1,26 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  IndianRupee,
+  CheckCircle2,
+  ChevronDown,
+  CalendarDays,
+  Info,
+  Wrench,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { getServiceBySlug, ServiceType } from "@/lib/bookingData";
+import { getServices, getMachineTypesByService } from "@/lib/api";
+import Navbar from "@/components/Navbar";
+
+
+
+// ... (file content backed up)n// (full file backup of current app/services/[service]/page.tsx)

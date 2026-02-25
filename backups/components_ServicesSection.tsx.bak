@@ -1,0 +1,177 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { servicesData, Service } from "@/lib/bookingData";
+
+export default function ServicesSection() {
+  const router = useRouter();
+  const [services, setServices] = useState<Service[]>(servicesData);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+}  );    </section>      </div>        </div>          ))}            </motion.div>              </div>                </div>                  />                    className="group-hover:translate-x-1 transition-transform"                    size={14}                  <ArrowRight                  <span>Book Now</span>                <div className="flex items-center gap-1 text-fixon-orange text-xs font-semibold">                </p>                  {service.description}                <p className="text-white/75 text-xs leading-snug line-clamp-2 mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 translate-y-2 group-hover:translate-y-0">                </h3>                  {service.title}                <h3 className="text-lg font-bold text-white leading-tight mb-1">              <div className="absolute bottom-0 left-0 right-0 p-4">
+n              {/* Bottom overlay text */}              </div>                </span>                  {service.machineTypes.length} types                <span className="text-xs font-semibold bg-white/20 backdrop-blur-sm text-white px-2 py-1 rounded-full border border-white/30">              <div className="absolute top-3 right-3">
+n              {/* Count badge */}              </div>                </div>                  <service.icon className="text-white" size={20} />                >                  className={`w-10 h-10 bg-gradient-to-br ${service.color} rounded-xl flex items-center justify-center shadow-lg`}                <div              <div className="absolute top-3 left-3">
+n              {/* Service type badge */}              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10 group-hover:from-black/90 group-hover:via-black/50 transition-all duration-300" />
+n              {/* Gradient overlay — always visible bottom, stronger on hover */}              />                style={{ backgroundImage: `url(${service.image})` }}                className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-110"              <div              {/* Background image */}            >              onClick={() => void handleServiceClick(service)}              className="group relative h-64 rounded-2xl overflow-hidden cursor-pointer shadow-md hover:shadow-fixon-card transition-all duration-300"              whileHover={{ y: -6 }}              transition={{ duration: 0.5, delay: index * 0.07 }}              viewport={{ once: true }}              whileInView={{ opacity: 1, y: 0 }}              initial={{ opacity: 0, y: 40 }}              key={service.title}            <motion.div          {services.map((service, index) => (        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">        </motion.div>          </p>            minutes            Tap a service to get started — choose your appliance &amp; book in          <p className="text-xl text-gray-600">          </h2>            Our Services          <h2 className="text-4xl md:text-5xl font-bold gradient-text mb-4">        >          className="text-center mb-14"          transition={{ duration: 0.6 }}          viewport={{ once: true }}          whileInView={{ opacity: 1, y: 0 }}          initial={{ opacity: 0, y: 20 }}        <motion.div      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">    <section id="services" className="py-20 bg-gray-50">
+n  return (  }    }      router.push(`/services/${service.slug}`);    } finally {      // ignore fetch errors and navigate anyway    } catch (e) {      }        }          // ignore storage errors        } catch (e) {          );            JSON.stringify(machines),            `fixon_service_machines_${service.slug}`,          sessionStorage.setItem(        try {        }));          serviceTypes: [],          icon: "🔧",          slug: slugify(m.machine_name || m.machine_type_id || m._id),          name: m.machine_name || m.machine_type_id || `machine-${idx}`,        const machines = list.map((m: any, idx: number) => ({            : [];            ? json.data          : Array.isArray(json?.data)          ? json        const list = Array.isArray(json)        const json = await res.json();        );          `https://dev.backend.fixonn.in/api/v1/machine/type/get-machinetype-by-service/${serviceId}`,        const res = await fetch(      if (serviceId) {      const serviceId = (service as any).id;      } catch {}        );          JSON.stringify(service),          `fixon_service_api_${service.slug}`,        sessionStorage.setItem(      try {    try {
+n  async function handleServiceClick(service: Service) {  }, []);    };      mounted = false;    return () => {      });        // keep fallback servicesData on error      .catch(() => {      })        if (mapped.length) setServices(mapped);        }));          machineTypes: servicesData[idx]?.machineTypes || [],          carouselSlides: servicesData[idx]?.carouselSlides || [],            "",            servicesData[idx]?.image ||            (Array.isArray(s.banner_image) && s.banner_image[0]) ||            (Array.isArray(s.service_image) && s.service_image[0]) ||          image:          description: s.service_description || "",          bgColor: servicesData[idx]?.bgColor || "bg-blue-50",          color: servicesData[idx]?.color || "from-blue-500 to-cyan-500",          icon: servicesData[idx]?.icon || servicesData[0].icon,          id: s._id,          slug: slugify(s.service_name || s.service_id || s._id),          title: s.service_name || s.service_id || `service-${idx}`,        const mapped: Service[] = list.map((s: any, idx: number) => ({        const list = Array.isArray(json?.data) ? json.data : [];        if (!mounted) return;      .then((json) => {      .then((res) => res.json())    fetch("https://dev.backend.fixonn.in/api/v1/service/list")    let mounted = true;
+n  useEffect(() => {  }      .replace(/-+/g, "-");      .replace(/\s+/g, "-")      .replace(/[^a-z0-9\s-]/g, "")      .trim()      .toLowerCase()      .toString()    return text    if (!text) return "";n  function slugify(text?: string) {

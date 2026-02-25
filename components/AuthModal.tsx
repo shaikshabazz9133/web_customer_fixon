@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Mail, Lock, User, Phone, Eye, EyeOff } from "lucide-react";
+import { login, signup } from "@/lib/api";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,12 +27,72 @@ export default function AuthModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate login/signup
-    onLoginSuccess({
-      name: formData.name || formData.email.split("@")[0],
-      email: formData.email,
-    });
-    onClose();
+    (async () => {
+      try {
+        if (isLogin) {
+          const resp = await login(formData.phone, formData.password);
+          // store token if present in response (defensive: some APIs return different shapes)
+          try {
+            const token =
+              resp?.access_token ??
+              resp?.token ??
+              resp?.data?.access_token ??
+              resp?.data?.token ??
+              resp?.data?.accessToken ??
+              resp?.accessToken ??
+              resp?.data?.token;
+            if (token && typeof window !== "undefined") {
+              sessionStorage.setItem("fixon_token", token);
+            }
+          } catch (e) {
+            // ignore
+          }
+          // try to extract user info
+          const user = resp?.data ?? resp ?? {};
+          const name =
+            user.username ??
+            user.name ??
+            formData.name ??
+            (formData.email ? formData.email.split("@")[0] : formData.phone);
+          const email = user.email ?? formData.email;
+          onLoginSuccess({ name, email });
+        } else {
+          await signup({
+            username: formData.name,
+            mobile: formData.phone,
+            email: formData.email,
+            password: formData.password,
+          });
+          // After signup, attempt login
+          const resp = await login(formData.phone, formData.password);
+          try {
+            const token =
+              resp?.access_token ??
+              resp?.token ??
+              resp?.data?.access_token ??
+              resp?.data?.token ??
+              resp?.data?.accessToken ??
+              resp?.accessToken ??
+              resp?.data?.token;
+            if (token && typeof window !== "undefined") {
+              sessionStorage.setItem("fixon_token", token);
+            }
+          } catch (e) {}
+          const user = resp?.data ?? resp ?? {};
+          const name =
+            user.username ??
+            user.name ??
+            formData.name ??
+            (formData.email ? formData.email.split("@")[0] : formData.phone);
+          const email = user.email ?? formData.email;
+          onLoginSuccess({ name, email });
+        }
+        onClose();
+      } catch (err) {
+        console.error("Auth failed", err);
+        onClose();
+      }
+    })();
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -125,23 +186,7 @@ export default function AuthModal({
                     </div>
                   )}
 
-                  <div className="relative">
-                    <Mail
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                      size={20}
-                    />
-                    <input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      placeholder="Email Address"
-                      required
-                      className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
-                    />
-                  </div>
-
-                  {!isLogin && (
+                  {isLogin ? (
                     <div className="relative">
                       <Phone
                         className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
@@ -152,11 +197,45 @@ export default function AuthModal({
                         name="phone"
                         value={formData.phone}
                         onChange={handleInputChange}
-                        placeholder="Phone Number"
-                        required={!isLogin}
+                        placeholder="Mobile Number"
+                        required
                         className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
                       />
                     </div>
+                  ) : (
+                    <>
+                      <div className="relative">
+                        <Mail
+                          className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                          size={20}
+                        />
+                        <input
+                          type="email"
+                          name="email"
+                          value={formData.email}
+                          onChange={handleInputChange}
+                          placeholder="Email Address"
+                          required
+                          className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
+                        />
+                      </div>
+
+                      <div className="relative">
+                        <Phone
+                          className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                          size={20}
+                        />
+                        <input
+                          type="tel"
+                          name="phone"
+                          value={formData.phone}
+                          onChange={handleInputChange}
+                          placeholder="Phone Number"
+                          required={!isLogin}
+                          className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
+                        />
+                      </div>
+                    </>
                   )}
 
                   <div className="relative">

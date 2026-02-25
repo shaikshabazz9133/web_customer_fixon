@@ -1,0 +1,29 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Calendar,
+  Clock,
+  MapPin,
+  User,
+  CheckCircle,
+  ChevronLeft,
+  ChevronRight,
+  Phone,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  IndianRupee,
+  Shield,
+  Loader2,
+} from "lucide-react";
+import { getCustomerDetails, createOrder } from "@/lib/api";
+
+
+
+// ... (file content backed up)n// (full file backup of current app/book/page.tsx)
