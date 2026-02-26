@@ -25,6 +25,7 @@ import {
   updateCustomer,
   uploadFile,
 } from "@/lib/api";
+import Loader from "@/components/Loader";
 import { useEffect } from "react";
 import { useRef } from "react";
 
@@ -111,15 +112,22 @@ export default function ProfilePage() {
           raw: r,
         };
       });
+      console.log("mapped", mapped);
       setAllOrders(mapped);
       setTotalOrdersCount(mapped.length);
-      const cancelled = mapped.filter((o) => o.status === "Cancelled");
+      // const cancelled = mapped.filter((o) => o.status === "Cancelled");
+      // const canceled = mapped.filter((o) => o.status === "canceled");
+      const cancelledCount = mapped.filter(
+        (o) =>
+          o.status?.toLowerCase() === "cancelled" ||
+          o.status?.toLowerCase() === "canceled",
+      ).length;
       const completed = mapped.filter((o) => o.status === "Completed");
-      setCancelledCount(cancelled.length);
+      setCancelledCount(cancelledCount);
       setCompletedCount(completed.length);
       // Only show Completed and Cancelled orders in orders tab
       const filtered = mapped.filter(
-        (o) => o.status === "Completed" || o.status === "Cancelled",
+        (o) => o.status === "Completed" || o.status === "Cancelled" || o.status === "Canceled",
       );
       setWorkOrders(filtered);
     } catch (err: any) {
@@ -157,7 +165,6 @@ export default function ProfilePage() {
             : prev.joinDate,
         }));
       } catch (e) {
-        console.error(e);
         showToast("error", "Failed to load profile details");
       }
     };
@@ -364,6 +371,7 @@ export default function ProfilePage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        {loadingOrders && <Loader text="Loading orders..." />}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Left Sidebar - Profile Card */}
           <motion.div

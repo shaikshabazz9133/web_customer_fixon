@@ -17,6 +17,8 @@ import {
   getCustomerDetails,
   updateOrderStatus,
 } from "@/lib/api";
+import Loader from "@/components/Loader";
+import { useRouter } from "next/navigation";
 
 export default function DashboardPage() {
   const [upcomingBookings, setUpcomingBookings] = useState<any[]>([]);
@@ -27,6 +29,7 @@ export default function DashboardPage() {
   const [toasts, setToasts] = useState<
     { id: string; type: "success" | "error" | "info"; msg: string }[]
   >([]);
+  const router = useRouter();
 
   const showToast = (type: "success" | "error" | "info", msg: string) => {
     const id = Math.random().toString(36).slice(2, 9);
@@ -100,6 +103,15 @@ export default function DashboardPage() {
     }
   }
 
+  const handleLogout = () => {
+    // Clear storage
+    sessionStorage.clear();
+    localStorage.clear();
+
+    // Redirect to home
+    router.push("/");
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
       {/* Header */}
@@ -114,7 +126,10 @@ export default function DashboardPage() {
             </Link>
             <p className="text-white/80 text-sm">Dashboard</p>
           </div>
-          <button className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+          <button
+            onClick={handleLogout}
+            className="p-2 hover:bg-white/10 rounded-lg transition-colors"
+          >
             <LogOut size={24} />
           </button>
         </div>
@@ -162,7 +177,6 @@ export default function DashboardPage() {
                   </span>
                   <ChevronRight size={18} />
                 </Link>
-                
               </nav>
             </div>
           </div>

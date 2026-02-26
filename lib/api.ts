@@ -4,21 +4,72 @@ const API = axios.create({
   baseURL: "https://dev.backend.fixonn.in/api/v1",
 });
 
-// Attach token from sessionStorage (when available) to requests
-API.interceptors.request.use((config) => {
+// Loading pubsub to show global loader for any API call
+let _pendingRequests = 0;
+const _listeners: Array<(v: boolean) => void> = [];
+export function subscribeLoading(cb: (v: boolean) => void) {
+  _listeners.push(cb);
+  // notify initial state
   try {
-    if (typeof window !== "undefined") {
-      const token = sessionStorage.getItem("fixon_token");
-      if (token) {
-        config.headers = config.headers ?? {};
-        config.headers["Authorization"] = `Bearer ${token}`;
-      }
+    cb(_pendingRequests > 0);
+  } catch {}
+  return () => {
+    const idx = _listeners.indexOf(cb);
+    if (idx >= 0) _listeners.splice(idx, 1);
+  };
+}
+
+function _notify() {
+  const v = _pendingRequests > 0;
+  _listeners.forEach((l) => {
+    try {
+      l(v);
+    } catch (e) {
+      // ignore listener errors
     }
-  } catch (e) {
-    // ignore
-  }
-  return config;
-});
+  });
+}
+
+// Attach token from sessionStorage (when available) to requests
+API.interceptors.request.use(
+  (config) => {
+    try {
+      if (typeof window !== "undefined") {
+        const token = sessionStorage.getItem("fixon_token");
+        if (token) {
+          config.headers = config.headers ?? {};
+          config.headers["Authorization"] = `Bearer ${token}`;
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+    // increase pending count
+    _pendingRequests += 1;
+    _notify();
+    return config;
+  },
+  (error) => {
+    // request error
+    _pendingRequests = Math.max(0, _pendingRequests - 1);
+    _notify();
+    return Promise.reject(error);
+  },
+);
+
+// response interceptor to decrease pending count
+API.interceptors.response.use(
+  (resp) => {
+    _pendingRequests = Math.max(0, _pendingRequests - 1);
+    _notify();
+    return resp;
+  },
+  (err) => {
+    _pendingRequests = Math.max(0, _pendingRequests - 1);
+    _notify();
+    return Promise.reject(err);
+  },
+);
 
 export const getServices = async () => {
   const res = await API.get("/service/list");
