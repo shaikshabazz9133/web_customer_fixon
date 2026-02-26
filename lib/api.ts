@@ -53,6 +53,36 @@ export const getCustomerDetails = async () => {
   return res.data.data;
 };
 
+export const updateCustomer = async (body: any) => {
+  const headers: Record<string, string> = {};
+  try {
+    if (typeof window !== "undefined") {
+      const token = sessionStorage.getItem("fixon_token");
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (e) {
+    // ignore
+  }
+  const res = await API.patch(`/customer/update`, body, { headers });
+  return res.data;
+};
+
+export const uploadFile = async (file: File) => {
+  const form = new FormData();
+  // backend expects key 'files'
+  form.append("files", file);
+  const headers: Record<string, string> = {};
+  try {
+    if (typeof window !== "undefined") {
+      const token = sessionStorage.getItem("fixon_token");
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (e) {}
+  // Do not set Content-Type header explicitly so axios can add the multipart boundary
+  const res = await API.post(`/auth/upload/file`, form, { headers });
+  return res.data;
+};
+
 export const login = async (mobile: string, password: string) => {
   const res = await API.post(`/auth/login`, { mobile, password });
   // try to locate token in common response shapes
@@ -102,5 +132,20 @@ export const getServiceTypesByServiceAndMachine = async (
   const res = await API.get(
     `/service/type/get-servicetype-by-service-and-machineType/${serviceId}/${machineId}`,
   );
+  return res.data;
+};
+
+export const getCustomerOrders = async () => {
+  const res = await API.get(`/order/customer/list`);
+  return res.data;
+};
+
+export const updateOrderStatus = async (
+  id: string | number,
+  status: string,
+) => {
+  const res = await API.patch(`/order/update/status/${id}`, {
+    order_status: status,
+  });
   return res.data;
 };

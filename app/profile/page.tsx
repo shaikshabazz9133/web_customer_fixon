@@ -19,101 +19,300 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
+import {
+  getCustomerOrders,
+  getCustomerDetails,
+  updateCustomer,
+  uploadFile,
+} from "@/lib/api";
+import { useEffect } from "react";
+import { useRef } from "react";
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState("profile");
   const [isEditing, setIsEditing] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
-  const [profileData, setProfileData] = useState({
-    name: "John Doe",
-    email: "john.doe@example.com",
-    phone: "+1 (555) 123-4567",
-    address: "123 Service Street, City, State 12345",
-    joinDate: "January 2024",
+  const [profileData, setProfileData] = useState<any>({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+    pincode: "",
+    profile_pic: "",
+    joinDate: "",
   });
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const addressInputRef = useRef<HTMLInputElement | null>(null);
 
-  const workOrders = [
-    {
-      id: "WO-2026-001",
-      service: "AC Repair",
-      date: "Feb 15, 2026",
-      status: "Completed",
-      technician: "Michael Smith",
-      amount: "$150",
-      description: "Split AC gas refill and general servicing",
-      details: {
-        startTime: "10:00 AM",
-        endTime: "12:30 PM",
-        duration: "2.5 hours",
-        parts: ["Refrigerant Gas R22", "Air Filter"],
-        laborCost: "$100",
-        partsCost: "$50",
-      },
-    },
-    {
-      id: "WO-2026-002",
-      service: "Plumbing Service",
-      date: "Feb 10, 2026",
-      status: "Completed",
-      technician: "David Johnson",
-      amount: "$80",
-      description: "Kitchen sink pipe leak repair",
-      details: {
-        startTime: "2:00 PM",
-        endTime: "3:30 PM",
-        duration: "1.5 hours",
-        parts: ["PVC Pipe", "Rubber Gasket"],
-        laborCost: "$60",
-        partsCost: "$20",
-      },
-    },
-    {
-      id: "WO-2026-003",
-      service: "Electrical Work",
-      date: "Feb 5, 2026",
-      status: "In Progress",
-      technician: "Robert Williams",
-      amount: "$120",
-      description: "Ceiling fan installation and wiring",
-      details: {
-        startTime: "11:00 AM",
-        endTime: "-",
-        duration: "-",
-        parts: ["Ceiling Fan", "Wiring Cable"],
-        laborCost: "$80",
-        partsCost: "$40",
-      },
-    },
-    {
-      id: "WO-2026-004",
-      service: "Washing Machine Repair",
-      date: "Jan 28, 2026",
-      status: "Cancelled",
-      technician: "-",
-      amount: "$0",
-      description: "Cancelled by customer",
-      details: {
-        startTime: "-",
-        endTime: "-",
-        duration: "-",
-        parts: [],
-        laborCost: "$0",
-        partsCost: "$0",
-      },
-    },
-  ];
+  const [workOrders, setWorkOrders] = useState<any[]>([]);
+  const [allOrders, setAllOrders] = useState<any[]>([]);
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
+  const [cancelledCount, setCancelledCount] = useState(0);
+  const [completedCount, setCompletedCount] = useState(0);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [toasts, setToasts] = useState<
+    { id: string; type: "success" | "error" | "info"; msg: string }[]
+  >([]);
+
+  const showToast = (type: "success" | "error" | "info", msg: string) => {
+    const id = Math.random().toString(36).slice(2, 9);
+    setToasts((t) => [...t, { id, type, msg }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+  };
+
+  useEffect(() => {
+    if (activeTab !== "orders") return;
+    fetchAndSetOrders();
+  }, [activeTab]);
+
+  // Fetch orders on mount so counts are visible immediately
+  useEffect(() => {
+    fetchAndSetOrders();
+  }, []);
+
+  // shared loader for orders
+  async function fetchAndSetOrders() {
+    setLoadingOrders(true);
+    try {
+      const resp = await getCustomerOrders();
+      const records = resp?.data?.records ?? resp?.records ?? resp?.data ?? [];
+      const mapped = (records as any[]).map((r) => {
+        const partsArr: string[] = [];
+        (r.order_parts_list || []).forEach((grp: any) => {
+          (grp.parts_details || []).forEach((p: any) => {
+            partsArr.push(`${p.part_name} x${p.quantity} - ₹${p.total}`);
+          });
+        });
+        return {
+          id: r.order_id ? `#${r.order_id}` : r._id,
+          orderId: r.order_id,
+          service: r.service_name,
+          date:
+            r.service_date ||
+            (r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ""),
+          status: (r.order_status || "").replace(/\b\w/g, (c: string) =>
+            c.toUpperCase(),
+          ),
+          technician: r.technicianDetails?.name ?? "",
+          amount: `₹${r.order_grand_total ?? r.order_total ?? r.service_charge ?? 0}`,
+          description: r.order_reason || "",
+          details: {
+            startTime: r.service_time || "",
+            endTime: "",
+            duration: r.duration || "",
+            parts: partsArr,
+            laborCost: r.technician_amount
+              ? `₹${r.technician_amount}`
+              : r.order_total
+                ? `₹${r.order_total}`
+                : "₹0",
+            partsCost: r.order_total ? `₹${r.order_total}` : "₹0",
+          },
+          raw: r,
+        };
+      });
+      setAllOrders(mapped);
+      setTotalOrdersCount(mapped.length);
+      const cancelled = mapped.filter((o) => o.status === "Cancelled");
+      const completed = mapped.filter((o) => o.status === "Completed");
+      setCancelledCount(cancelled.length);
+      setCompletedCount(completed.length);
+      // Only show Completed and Cancelled orders in orders tab
+      const filtered = mapped.filter(
+        (o) => o.status === "Completed" || o.status === "Cancelled",
+      );
+      setWorkOrders(filtered);
+    } catch (err: any) {
+      console.error(err);
+      showToast("error", "Failed to load work orders");
+    } finally {
+      setLoadingOrders(false);
+    }
+  }
+
+  // Fetch profile details on mount
+  useEffect(() => {
+    let mounted = true;
+    const load = async () => {
+      try {
+        const raw = await getCustomerDetails();
+        console.log("getCustomerDetails raw:", raw);
+        if (!mounted) return;
+        // Normalize response: API may return object or array (with customer at index 0)
+        let data: any = raw;
+        if (Array.isArray(raw)) data = raw[0] ?? {};
+        else if (raw?.data && Array.isArray(raw.data)) data = raw.data[0] ?? {};
+        // API shape may vary; try common paths
+        const u = data?.customer ?? data ?? {};
+        setProfileData((prev: any) => ({
+          ...prev,
+          name: u.username ?? u.name ?? prev.name,
+          email: u.email ?? prev.email,
+          phone: u.mobile ?? u.phone ?? prev.phone,
+          address: u.address ?? prev.address,
+          pincode: u.pincode ?? u.pin ?? prev.pincode,
+          profile_pic: u.profile_pic ?? u.profile_picture ?? prev.profile_pic,
+          joinDate: u.createdAt
+            ? new Date(u.createdAt).toLocaleDateString()
+            : prev.joinDate,
+        }));
+      } catch (e) {
+        console.error(e);
+        showToast("error", "Failed to load profile details");
+      }
+    };
+    load();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Initialize Google Places Autocomplete for address when editing
+  useEffect(() => {
+    if (!isEditing) return;
+    let mounted = true;
+    const key = "AIzaSyBhXIILVsHoo0FDym93WcZkryavuEOXJv0";
+    const src = `https://maps.googleapis.com/maps/api/js?key=${key}&libraries=places`;
+
+    function initAutocomplete() {
+      if (!mounted) return;
+      try {
+        // @ts-ignore
+        const google = (window as any).google;
+        if (!google || !addressInputRef.current) return;
+        // @ts-ignore
+        const ac = new google.maps.places.Autocomplete(
+          addressInputRef.current,
+          {
+            types: ["geocode"],
+            fields: ["address_components", "formatted_address", "geometry"],
+          },
+        );
+        ac.addListener("place_changed", () => {
+          const place = ac.getPlace();
+          if (!place) return;
+          const formatted = place.formatted_address || "";
+          const comp: any[] = place.address_components || [];
+          let pincode = "";
+          for (const c of comp) {
+            if (c.types.includes("postal_code")) pincode = c.long_name;
+          }
+          const lat = place.geometry?.location?.lat?.() ?? null;
+          const lng = place.geometry?.location?.lng?.() ?? null;
+          setProfileData((p: any) => ({
+            ...p,
+            address: formatted,
+            pincode: pincode || p.pincode,
+            lat: lat ? String(lat) : p.lat,
+            lng: lng ? String(lng) : p.lng,
+          }));
+        });
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (typeof window !== "undefined" && !(window as any).google) {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (!existing) {
+        const s = document.createElement("script");
+        s.src = src;
+        s.async = true;
+        s.defer = true;
+        s.onload = initAutocomplete;
+        document.head.appendChild(s);
+      } else {
+        initAutocomplete();
+      }
+    } else {
+      initAutocomplete();
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [isEditing]);
 
   const handleSave = () => {
-    setIsEditing(false);
+    // Save profile to backend
+    (async () => {
+      try {
+        const payload = {
+          username: profileData.name,
+          email: profileData.email,
+          mobile: profileData.phone,
+          address: profileData.address,
+          pincode: profileData.pincode ?? profileData.pin ?? "",
+          profile_pic: profileData.profile_pic ?? "",
+        };
+        showToast("info", "Updating profile...");
+        const resp = await updateCustomer(payload);
+        // resp may contain updated customer; if so update local state
+        const updated = resp?.data ?? resp?.customer ?? resp ?? {};
+        setProfileData((p: any) => ({
+          ...p,
+          ...{
+            name: updated.username ?? updated.name ?? p.name,
+            email: updated.email ?? p.email,
+            phone: updated.mobile ?? p.phone,
+            address: updated.address ?? p.address,
+            pincode: updated.pincode ?? p.pincode,
+            profile_pic: updated.profile_pic ?? p.profile_pic,
+          },
+        }));
+        setIsEditing(false);
+        showToast("success", "Profile updated successfully");
+      } catch (e: any) {
+        console.error(e);
+        showToast("error", "Failed to update profile");
+      }
+    })();
+  };
+
+  const triggerFileSelect = () => {
+    fileRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      showToast("info", "Uploading image...");
+      const resp = await uploadFile(f as File);
+      // response shape: { data: [ { filepath: "..." } ], message: "..." }
+      const fp =
+        resp?.data?.[0]?.filepath ??
+        resp?.data?.filepath ??
+        resp?.filepath ??
+        null;
+      if (fp) {
+        setProfileData((p: any) => ({ ...p, profile_pic: fp }));
+        showToast("success", "Image uploaded successfully");
+      } else {
+        showToast("error", "Upload finished but no file returned");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("error", "Image upload failed");
+    }
   };
 
   const handleChange = (field: string, value: string) => {
     setProfileData({ ...profileData, [field]: value });
   };
 
-  const handleDownloadInvoice = (orderId: string) => {
-    console.log("Downloading invoice for:", orderId);
-    alert(`Invoice ${orderId} downloaded!`);
+  const handleDownloadInvoice = (order: any) => {
+    const link = order?.raw?.order_link;
+    if (link) {
+      try {
+        window.open(link, "_blank");
+      } catch (e) {
+        // fallback
+        showToast("info", "Invoice link opened in a new tab.");
+      }
+    } else {
+      showToast("info", "Invoice not available for this order.");
+    }
   };
 
   const getStatusIcon = (status: string) => {
@@ -174,16 +373,30 @@ export default function ProfilePage() {
           >
             <div className="bg-white rounded-2xl shadow-fixon-card p-8 text-center sticky top-8">
               <div className="relative inline-block mb-6">
-                <div className="w-32 h-32 bg-fixon-gradient rounded-full flex items-center justify-center mx-auto">
-                  <span className="text-white font-bold text-4xl">
-                    {profileData.name
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .toUpperCase()}
-                  </span>
+                <div className="w-32 h-32 bg-fixon-gradient rounded-full flex items-center justify-center mx-auto overflow-hidden">
+                  {profileData.profile_pic ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={profileData.profile_pic}
+                      alt="profile"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-white font-bold text-4xl">
+                      {profileData.name
+                        ? profileData.name
+                            .split(" ")
+                            .map((n: string) => n[0])
+                            .join("")
+                            .toUpperCase()
+                        : "U"}
+                    </span>
+                  )}
                 </div>
-                <button className="absolute bottom-0 right-0 p-3 bg-white rounded-full shadow-lg hover:shadow-xl transition-all border-2 border-gray-100">
+                <button
+                  onClick={triggerFileSelect}
+                  className="absolute bottom-0 right-0 p-3 bg-white rounded-full shadow-lg hover:shadow-xl transition-all border-2 border-gray-100"
+                >
                   <Camera size={20} className="text-fixon-red" />
                 </button>
               </div>
@@ -201,19 +414,25 @@ export default function ProfilePage() {
               <div className="space-y-3">
                 <div className="p-4 bg-gradient-to-br from-fixon-red/5 to-fixon-orange/5 rounded-xl">
                   <p className="text-3xl font-bold gradient-text">
-                    {workOrders.length}
+                    {totalOrdersCount}
                   </p>
                   <p className="text-sm text-gray-600">Total Orders</p>
                 </div>
                 <div className="p-4 bg-gradient-to-br from-fixon-red/5 to-fixon-orange/5 rounded-xl">
-                  <p className="text-3xl font-bold gradient-text">
-                    {
-                      workOrders.filter(
-                        (order) => order.status === "In Progress",
-                      ).length
-                    }
-                  </p>
-                  <p className="text-sm text-gray-600">Active Services</p>
+                  <div className="flex gap-6 justify-center">
+                    <div className="text-center">
+                      <p className="text-2xl font-bold gradient-text">
+                        {completedCount}
+                      </p>
+                      <p className="text-sm text-gray-600">Completed</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-2xl font-bold gradient-text">
+                        {cancelledCount}
+                      </p>
+                      <p className="text-sm text-gray-600">Cancelled</p>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -361,14 +580,27 @@ export default function ProfilePage() {
                           Address
                         </label>
                         {isEditing ? (
-                          <textarea
-                            value={profileData.address}
-                            onChange={(e) =>
-                              handleChange("address", e.target.value)
-                            }
-                            rows={3}
-                            className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all resize-none"
-                          />
+                          <div className="space-y-3">
+                            <input
+                              ref={addressInputRef}
+                              type="text"
+                              value={profileData.address}
+                              onChange={(e) =>
+                                handleChange("address", e.target.value)
+                              }
+                              rows={3}
+                              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
+                            />
+                            <input
+                              type="text"
+                              value={profileData.pincode ?? ""}
+                              onChange={(e) =>
+                                handleChange("pincode", e.target.value)
+                              }
+                              placeholder="Pincode"
+                              className="w-40 px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
+                            />
+                          </div>
                         ) : (
                           <p className="px-4 py-3 bg-gray-50 rounded-xl text-gray-800">
                             {profileData.address}
@@ -440,15 +672,7 @@ export default function ProfilePage() {
                                 Technician
                               </p>
                               <p className="font-semibold text-gray-800">
-                                {order.technician}
-                              </p>
-                            </div>
-                            <div className="col-span-2 md:col-span-1">
-                              <p className="text-xs text-gray-500 mb-1">
-                                Duration
-                              </p>
-                              <p className="font-semibold text-gray-800">
-                                {order.details.duration}
+                                {order.technician || "No technician assigned"}
                               </p>
                             </div>
                           </div>
@@ -463,7 +687,7 @@ export default function ProfilePage() {
                             </button>
                             {order.status === "Completed" && (
                               <button
-                                onClick={() => handleDownloadInvoice(order.id)}
+                                onClick={() => handleDownloadInvoice(order)}
                                 className="flex items-center gap-2 px-4 py-2 bg-fixon-gradient text-white rounded-lg hover:shadow-fixon-glow transition-all font-medium"
                               >
                                 <Download size={18} />
@@ -553,7 +777,7 @@ export default function ProfilePage() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-4">
                       <div>
                         <h3 className="text-sm font-medium text-gray-500 mb-1">
                           Date
@@ -562,54 +786,39 @@ export default function ProfilePage() {
                           {selectedOrder.date}
                         </p>
                       </div>
+
                       <div>
                         <h3 className="text-sm font-medium text-gray-500 mb-1">
                           Technician
                         </h3>
                         <p className="text-gray-800 font-semibold">
-                          {selectedOrder.technician}
+                          {selectedOrder.technician || "No technician assigned"}
                         </p>
                       </div>
+
                       <div>
                         <h3 className="text-sm font-medium text-gray-500 mb-1">
-                          Start Time
+                          Address
                         </h3>
                         <p className="text-gray-800 font-semibold">
-                          {selectedOrder.details.startTime}
-                        </p>
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-medium text-gray-500 mb-1">
-                          End Time
-                        </h3>
-                        <p className="text-gray-800 font-semibold">
-                          {selectedOrder.details.endTime}
+                          {(() => {
+                            const u = selectedOrder.raw?.user_info || {};
+                            const parts = [
+                              u.address,
+                              u.door_no,
+                              u.street_name,
+                              u.landmark,
+                            ].filter(Boolean);
+                            return parts.length
+                              ? parts.join(", ")
+                              : "Address not available";
+                          })()}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  {/* Parts Used */}
-                  {selectedOrder.details.parts.length > 0 && (
-                    <div className="mb-6">
-                      <h3 className="text-lg font-bold text-gray-800 mb-3">
-                        Parts Used
-                      </h3>
-                      <div className="space-y-2">
-                        {selectedOrder.details.parts.map(
-                          (part: string, index: number) => (
-                            <div
-                              key={index}
-                              className="flex items-center gap-2 p-3 bg-gray-50 rounded-lg"
-                            >
-                              <div className="w-2 h-2 bg-fixon-gradient rounded-full" />
-                              <span className="text-gray-800">{part}</span>
-                            </div>
-                          ),
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  {/* Parts Removed per request */}
 
                   {/* Cost Breakdown */}
                   <div className="border-t-2 border-gray-100 pt-6">
@@ -644,7 +853,7 @@ export default function ProfilePage() {
                   {selectedOrder.status === "Completed" && (
                     <div className="mt-6 flex gap-3">
                       <button
-                        onClick={() => handleDownloadInvoice(selectedOrder.id)}
+                        onClick={() => handleDownloadInvoice(selectedOrder)}
                         className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-fixon-gradient text-white rounded-xl font-semibold hover:shadow-fixon-glow transition-all"
                       >
                         <Download size={20} />
@@ -658,6 +867,30 @@ export default function ProfilePage() {
           </div>
         )}
       </AnimatePresence>
+      {/* Toasts */}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+      <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-[999]">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`px-4 py-2 rounded-xl text-sm text-white shadow-lg transition-all ${
+              {
+                success: "bg-green-500",
+                error: "bg-red-500",
+                info: "bg-gray-700",
+              }[t.type]
+            }`}
+          >
+            {t.msg}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
