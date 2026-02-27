@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin, Send } from "lucide-react";
 import { useState } from "react";
+import toast from "react-hot-toast";
 
 export default function ContactSection() {
   const [formData, setFormData] = useState({
@@ -14,15 +15,30 @@ export default function ContactSection() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Handle form submission
+    // Validate phone
+    if (formData.phone.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
+    // Validate email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(formData.email)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
     console.log("Form submitted:", formData);
-    // Reset form
+    toast.success("Message sent successfully!");
     setFormData({ name: "", email: "", phone: "", message: "" });
   };
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
+    if (e.target.name === "phone") {
+      const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+      setFormData({ ...formData, phone: digits });
+      return;
+    }
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
@@ -168,8 +184,10 @@ export default function ContactSection() {
                     value={formData.phone}
                     onChange={handleChange}
                     required
+                    inputMode="numeric"
+                    maxLength={10}
                     className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
-                    placeholder="+1 (555) 123-4567"
+                    placeholder="10-digit mobile number"
                   />
                 </div>
 

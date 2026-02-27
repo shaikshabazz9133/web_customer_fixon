@@ -14,6 +14,7 @@ export default function Navbar() {
   const [user, setUser] = useState<{ name: string; email: string } | null>(
     null,
   );
+  const [hasToken, setHasToken] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -31,17 +32,29 @@ export default function Navbar() {
       }
     }
 
+    // Check token in sessionStorage for "My Booking" visibility
+    try {
+      setHasToken(!!sessionStorage.getItem("fixon_token"));
+    } catch {}
+
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   const handleLoginSuccess = (userData: { name: string; email: string }) => {
     setUser(userData);
     localStorage.setItem("fixon_user", JSON.stringify(userData));
+    try {
+      setHasToken(!!sessionStorage.getItem("fixon_token"));
+    } catch {}
   };
 
   const handleLogout = () => {
     setUser(null);
+    setHasToken(false);
     localStorage.removeItem("fixon_user");
+    try {
+      sessionStorage.removeItem("fixon_token");
+    } catch {}
   };
 
   const handleNavClick = (href: string, e: React.MouseEvent) => {
@@ -66,7 +79,7 @@ export default function Navbar() {
     { name: "Home", href: "/" },
     { name: "Services", href: "/#services" },
     { name: "Book Service", href: "/#services" },
-    { name: "My Booking", href: "/dashboard" },
+    ...(hasToken ? [{ name: "My Booking", href: "/dashboard" }] : []),
     { name: "About Us", href: "/#about" },
     { name: "Contact", href: "/#contact" },
   ];

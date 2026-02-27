@@ -15,6 +15,7 @@ import {
   Camera,
   Save,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 export default function ProfilePage() {
   const [form, setForm] = useState({
@@ -26,12 +27,31 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState(false);
 
   const set =
-    (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (key === "phone") {
+        // Restrict to digits only, max 10
+        const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+        setForm({ ...form, phone: digits });
+        return;
+      }
       setForm({ ...form, [key]: e.target.value });
+    };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    // Validate phone
+    if (form.phone.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
+    // Validate email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(form.email)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
     setSaved(true);
+    toast.success("Profile saved successfully!");
     setTimeout(() => setSaved(false), 2500);
   };
 
@@ -163,6 +183,9 @@ export default function ProfilePage() {
                         type="tel"
                         value={form.phone}
                         onChange={set("phone")}
+                        inputMode="numeric"
+                        maxLength={10}
+                        placeholder="10-digit mobile number"
                         className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
                       />
                     </div>

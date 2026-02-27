@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import toast from "react-hot-toast";
 import {
   MapPin,
   Plus,
@@ -97,11 +98,21 @@ function AddressModal({
 
   const set =
     (key: keyof typeof form) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      if (key === "phone") {
+        const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+        setForm({ ...form, phone: digits });
+        return;
+      }
       setForm({ ...form, [key]: e.target.value });
+    };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.phone.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
     onSave(form);
     onClose();
   };
@@ -269,6 +280,8 @@ function AddressModal({
               value={form.phone}
               onChange={set("phone")}
               placeholder="10-digit mobile number"
+              inputMode="numeric"
+              maxLength={10}
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
             />
           </div>

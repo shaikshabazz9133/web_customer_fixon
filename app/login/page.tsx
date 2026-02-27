@@ -6,6 +6,7 @@ import { Phone, Lock, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
+import toast from "react-hot-toast";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -13,8 +14,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const router = useRouter();
 
+  const handleMobileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setMobile(digits);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mobile.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
     try {
       const resp = await login(mobile, password);
       // persist minimal info if available
@@ -31,6 +41,7 @@ export default function LoginPage() {
       router.push("/");
     } catch (err) {
       console.error("Login failed", err);
+      // toast is shown by the API interceptor
     }
   };
 
@@ -73,8 +84,10 @@ export default function LoginPage() {
                 <input
                   type="tel"
                   value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="Enter mobile number"
+                  onChange={handleMobileChange}
+                  placeholder="Enter 10-digit mobile number"
+                  inputMode="numeric"
+                  maxLength={10}
                   className="w-full pl-12 pr-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/50 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/30 outline-none transition-all"
                 />
               </div>

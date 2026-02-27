@@ -23,6 +23,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { getCustomerDetails, createOrder, login, signup } from "@/lib/api";
+import Loader from "@/components/Loader";
+import toast from "react-hot-toast";
 
 interface BookingSelection {
   service: string;
@@ -180,13 +182,7 @@ function CalendarPicker({
 }
 
 // ─── Auth Form ──────────────────────────────────────────────────────────────
-function AuthForm({
-  onSuccess,
-  showToast,
-}: {
-  onSuccess: (user: UserData) => void;
-  showToast: (type: "success" | "error" | "info", msg: string) => void;
-}) {
+function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
   const [isLogin, setIsLogin] = useState(true);
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -202,12 +198,17 @@ function AuthForm({
     try {
       if (isLogin) {
         if (!form.mobile || !form.password) {
-          showToast("error", "Please enter mobile and password");
+          toast.error("Please enter mobile and password");
+          setLoading(false);
+          return;
+        }
+        if (form.mobile.length !== 10) {
+          toast.error("Mobile number must be exactly 10 digits");
           setLoading(false);
           return;
         }
         await login(form.mobile, form.password);
-        showToast("success", "Logged in successfully");
+        toast.success("Logged in successfully");
         const details = await getCustomerDetails();
         const c = Array.isArray(details) ? details[0] : details;
         const user: UserData = {
@@ -221,7 +222,12 @@ function AuthForm({
         onSuccess(user);
       } else {
         if (!form.name || !form.mobile || !form.password) {
-          showToast("error", "Please fill name, mobile and password");
+          toast.error("Please fill name, mobile and password");
+          setLoading(false);
+          return;
+        }
+        if (form.mobile.length !== 10) {
+          toast.error("Mobile number must be exactly 10 digits");
           setLoading(false);
           return;
         }
@@ -232,7 +238,7 @@ function AuthForm({
           password: form.password,
         };
         await signup(body);
-        showToast("success", "Account created — logged in");
+        toast.success("Account created — logged in");
         await login(form.mobile, form.password);
         const details = await getCustomerDetails();
         const c = Array.isArray(details) ? details[0] : details;
@@ -248,7 +254,7 @@ function AuthForm({
       }
     } catch (err: any) {
       console.error(err);
-      showToast("error", err?.message || "Authentication failed");
+      // API error toast is shown by the interceptor automatically
     } finally {
       setLoading(false);
     }
@@ -311,10 +317,17 @@ function AuthForm({
             />
             <input
               type="tel"
-              placeholder="Mobile Number"
+              placeholder="Mobile Number (10 digits)"
               required
               value={form.mobile}
-              onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+              inputMode="numeric"
+              maxLength={10}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  mobile: e.target.value.replace(/\D/g, "").slice(0, 10),
+                })
+              }
               className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
             />
           </div>
@@ -468,9 +481,16 @@ function AddressForm({
           <input
             type="tel"
             value={address.phone}
-            onChange={set("phone")}
+            onChange={(e) =>
+              onChange({
+                ...address,
+                phone: e.target.value.replace(/\D/g, "").slice(0, 10),
+              })
+            }
             placeholder="10-digit mobile number"
             required
+            inputMode="numeric"
+            maxLength={10}
             className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
           />
         </div>
@@ -610,15 +630,6 @@ export default function BookPage() {
   const [user, setUser] = useState<UserData | null>(null);
   const [step, setStep] = useState(1); // 1=datetime, 2=auth, 3=address, 4=confirm
   const [loadingUser, setLoadingUser] = useState(true);
-  // Toasts
-  const [toasts, setToasts] = useState<
-    { id: number; type: "success" | "error" | "info"; msg: string }[]
-  >([]);
-  const showToast = (type: "success" | "error" | "info", msg: string) => {
-    const id = Date.now();
-    setToasts((t) => [...t, { id, type, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
-  };
 
   // DateTime state
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -710,7 +721,8 @@ export default function BookPage() {
 
   const isAddressValid = () =>
     address.name.trim() &&
-    address.phone.trim() &&
+    address.phone.trim().length === 10 &&
+    /^\d{10}$/.test(address.phone.trim()) &&
     address.address.trim() &&
     address.pin.trim().length === 6;
 
@@ -723,11 +735,7 @@ export default function BookPage() {
     });
 
   if (loadingUser) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 size={40} className="animate-spin text-fixon-orange" />
-      </div>
-    );
+    return <Loader text="Loading booking details..." />;
   }
 
   if (!selection) {
@@ -755,7 +763,6 @@ export default function BookPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
-      <Toasts items={toasts} />
       {/* Top Bar */}
       <div className="sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -920,10 +927,7 @@ export default function BookPage() {
                       You need to be logged in to complete the booking.
                     </p>
                   </div>
-                  <AuthForm
-                    onSuccess={handleAuthSuccess}
-                    showToast={showToast}
-                  />
+                  <AuthForm onSuccess={handleAuthSuccess} />
                 </motion.div>
               )}
 
@@ -972,12 +976,9 @@ export default function BookPage() {
                     whileTap={{ scale: 0.98 }}
                     onClick={() => {
                       if (!isAddressValid()) {
-                        try {
-                          showToast(
-                            "error",
-                            "Please fill Name, Mobile, Address and Pincode before continuing.",
-                          );
-                        } catch {}
+                        toast.error(
+                          "Please fill Name, Mobile (10 digits), Address and Pincode before continuing.",
+                        );
                         return;
                       }
                       setStep(4);
@@ -1103,20 +1104,11 @@ export default function BookPage() {
 
                         await createOrder(orderBody);
                         localStorage.removeItem("fixon_booking_selection");
-                        try {
-                          // show success toast if available
-                          // @ts-ignore
-                          if (typeof showToast === "function")
-                            showToast("success", "Booking confirmed");
-                        } catch {}
+                        toast.success("Booking confirmed");
                         router.push("/dashboard");
                       } catch (err) {
                         console.error("Failed to create order", err);
-                        try {
-                          // @ts-ignore
-                          if (typeof showToast === "function")
-                            showToast("error", "Failed to create order");
-                        } catch {}
+                        // API error toast shown by interceptor
                       } finally {
                         setCreatingOrder(false);
                       }
@@ -1211,32 +1203,6 @@ export default function BookPage() {
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-// Toast UI (rendered by BookPage)
-function Toasts({
-  items,
-}: {
-  items: { id: number; type: "success" | "error" | "info"; msg: string }[];
-}) {
-  return (
-    <div className="fixed right-4 top-20 z-50 flex flex-col gap-2">
-      {items.map((t) => (
-        <div
-          key={t.id}
-          className={`px-4 py-2 rounded-lg text-sm shadow-md text-white ${
-            t.type === "success"
-              ? "bg-green-500"
-              : t.type === "error"
-                ? "bg-red-500"
-                : "bg-blue-500"
-          }`}
-        >
-          {t.msg}
-        </div>
-      ))}
     </div>
   );
 }

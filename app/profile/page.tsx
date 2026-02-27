@@ -28,6 +28,7 @@ import {
 import Loader from "@/components/Loader";
 import { useEffect } from "react";
 import { useRef } from "react";
+import toast from "react-hot-toast";
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState("profile");
@@ -51,15 +52,6 @@ export default function ProfilePage() {
   const [cancelledCount, setCancelledCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [loadingOrders, setLoadingOrders] = useState(false);
-  const [toasts, setToasts] = useState<
-    { id: string; type: "success" | "error" | "info"; msg: string }[]
-  >([]);
-
-  const showToast = (type: "success" | "error" | "info", msg: string) => {
-    const id = Math.random().toString(36).slice(2, 9);
-    setToasts((t) => [...t, { id, type, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
-  };
 
   useEffect(() => {
     if (activeTab !== "orders") return;
@@ -127,12 +119,15 @@ export default function ProfilePage() {
       setCompletedCount(completed.length);
       // Only show Completed and Cancelled orders in orders tab
       const filtered = mapped.filter(
-        (o) => o.status === "Completed" || o.status === "Cancelled" || o.status === "Canceled",
+        (o) =>
+          o.status === "Completed" ||
+          o.status === "Cancelled" ||
+          o.status === "Canceled",
       );
       setWorkOrders(filtered);
     } catch (err: any) {
       console.error(err);
-      showToast("error", "Failed to load work orders");
+      // API error toast shown by interceptor
     } finally {
       setLoadingOrders(false);
     }
@@ -165,7 +160,7 @@ export default function ProfilePage() {
             : prev.joinDate,
         }));
       } catch (e) {
-        showToast("error", "Failed to load profile details");
+        // API error toast shown by interceptor
       }
     };
     load();
@@ -241,8 +236,22 @@ export default function ProfilePage() {
   }, [isEditing]);
 
   const handleSave = () => {
+    // Validate mobile
+    if (profileData.phone && profileData.phone.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
+    // Validate email
+    if (profileData.email) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(profileData.email)) {
+        toast.error("Please enter a valid email address");
+        return;
+      }
+    }
     // Save profile to backend
     (async () => {
+      const loadingId = toast.loading("Updating profile...");
       try {
         const payload = {
           username: profileData.name,
@@ -252,7 +261,6 @@ export default function ProfilePage() {
           pincode: profileData.pincode ?? profileData.pin ?? "",
           profile_pic: profileData.profile_pic ?? "",
         };
-        showToast("info", "Updating profile...");
         const resp = await updateCustomer(payload);
         // resp may contain updated customer; if so update local state
         const updated = resp?.data ?? resp?.customer ?? resp ?? {};
@@ -268,10 +276,12 @@ export default function ProfilePage() {
           },
         }));
         setIsEditing(false);
-        showToast("success", "Profile updated successfully");
+        toast.dismiss(loadingId);
+        toast.success("Profile updated successfully");
       } catch (e: any) {
         console.error(e);
-        showToast("error", "Failed to update profile");
+        toast.dismiss(loadingId);
+        // API error toast shown by interceptor
       }
     })();
   };
@@ -283,8 +293,8 @@ export default function ProfilePage() {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    const loadingId = toast.loading("Uploading image...");
     try {
-      showToast("info", "Uploading image...");
       const resp = await uploadFile(f as File);
       // response shape: { data: [ { filepath: "..." } ], message: "..." }
       const fp =
@@ -292,15 +302,17 @@ export default function ProfilePage() {
         resp?.data?.filepath ??
         resp?.filepath ??
         null;
+      toast.dismiss(loadingId);
       if (fp) {
         setProfileData((p: any) => ({ ...p, profile_pic: fp }));
-        showToast("success", "Image uploaded successfully");
+        toast.success("Image uploaded successfully");
       } else {
-        showToast("error", "Upload finished but no file returned");
+        toast.error("Upload finished but no file returned");
       }
     } catch (err) {
       console.error(err);
-      showToast("error", "Image upload failed");
+      toast.dismiss(loadingId);
+      // API error toast shown by interceptor
     }
   };
 
@@ -313,12 +325,12 @@ export default function ProfilePage() {
     if (link) {
       try {
         window.open(link, "_blank");
+        toast("Invoice link opened in a new tab.");
       } catch (e) {
-        // fallback
-        showToast("info", "Invoice link opened in a new tab.");
+        toast("Invoice link opened in a new tab.");
       }
     } else {
-      showToast("info", "Invoice not available for this order.");
+      toast("Invoice not available for this order.");
     }
   };
 
@@ -570,8 +582,14 @@ export default function ProfilePage() {
                             type="tel"
                             value={profileData.phone}
                             onChange={(e) =>
-                              handleChange("phone", e.target.value)
+                              handleChange(
+                                "phone",
+                                e.target.value.replace(/\D/g, "").slice(0, 10),
+                              )
                             }
+                            inputMode="numeric"
+                            maxLength={10}
+                            placeholder="10-digit mobile number"
                             className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
                           />
                         ) : (
@@ -875,7 +893,6 @@ export default function ProfilePage() {
           </div>
         )}
       </AnimatePresence>
-      {/* Toasts */}
       <input
         ref={fileRef}
         type="file"
@@ -883,22 +900,6 @@ export default function ProfilePage() {
         onChange={handleFileChange}
         className="hidden"
       />
-      <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-[999]">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`px-4 py-2 rounded-xl text-sm text-white shadow-lg transition-all ${
-              {
-                success: "bg-green-500",
-                error: "bg-red-500",
-                info: "bg-gray-700",
-              }[t.type]
-            }`}
-          >
-            {t.msg}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

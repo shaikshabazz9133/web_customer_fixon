@@ -19,6 +19,7 @@ import {
 } from "@/lib/api";
 import Loader from "@/components/Loader";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 
 export default function DashboardPage() {
   const [upcomingBookings, setUpcomingBookings] = useState<any[]>([]);
@@ -26,16 +27,7 @@ export default function DashboardPage() {
   const [selected, setSelected] = useState<any | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [customer, setCustomer] = useState<any>(null);
-  const [toasts, setToasts] = useState<
-    { id: string; type: "success" | "error" | "info"; msg: string }[]
-  >([]);
   const router = useRouter();
-
-  const showToast = (type: "success" | "error" | "info", msg: string) => {
-    const id = Math.random().toString(36).slice(2, 9);
-    setToasts((t) => [...t, { id, type, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
-  };
 
   useEffect(() => {
     fetchBookings();
@@ -80,7 +72,7 @@ export default function DashboardPage() {
       setUpcomingBookings(mapped);
     } catch (e) {
       console.error(e);
-      showToast("error", "Failed to load bookings");
+      // API error toast shown by interceptor
     } finally {
       setLoading(false);
     }
@@ -89,17 +81,18 @@ export default function DashboardPage() {
   async function handleCancelConfirm() {
     if (!selected) return;
     try {
-      showToast("info", "Cancelling order...");
+      const loadingToast = toast.loading("Cancelling order...");
       const idParam =
         selected.orderId ?? selected.raw?.order_id ?? selected.raw?._id;
       const resp = await updateOrderStatus(idParam, "canceled");
-      showToast("success", "Order cancelled successfully");
+      toast.dismiss(loadingToast);
+      toast.success("Order cancelled successfully");
       setConfirmCancel(false);
       setSelected(null);
       fetchBookings();
     } catch (err) {
       console.error(err);
-      showToast("error", "Failed to cancel order");
+      // API error toast shown by interceptor
     }
   }
 
@@ -218,6 +211,7 @@ export default function DashboardPage() {
             {/* Upcoming Bookings */}
             <div className="glass-effect rounded-2xl p-6">
               <h2 className="text-2xl font-bold mb-6">Upcoming Bookings</h2>
+              {loading && <Loader text="Loading bookings..." />}
               <div className="space-y-4">
                 {upcomingBookings.map((booking) => (
                   <motion.div
@@ -337,7 +331,7 @@ export default function DashboardPage() {
                   const link =
                     selected.raw?.order_link || selected.raw?.invoice_link;
                   if (link) window.open(link, "_blank");
-                  else showToast("info", "Invoice not available");
+                  else toast("Invoice not available");
                 }}
                 className="flex-1 px-4 py-3 bg-fixon-gradient text-white rounded-lg font-medium"
               >
@@ -376,17 +370,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Toasts */}
-      <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-[999]">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`px-4 py-2 rounded-xl text-sm text-white shadow-lg ${{ success: "bg-green-500", error: "bg-red-500", info: "bg-gray-700" }[t.type]}`}
-          >
-            {t.msg}
-          </div>
-        ))}
-      </div>
+      {/* Confirm cancel dialog omitted if not open */}
     </div>
   );
 }

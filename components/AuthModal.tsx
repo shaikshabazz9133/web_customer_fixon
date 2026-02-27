@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Mail, Lock, User, Phone, Eye, EyeOff } from "lucide-react";
 import { login, signup } from "@/lib/api";
+import toast from "react-hot-toast";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -27,6 +28,19 @@ export default function AuthModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Mobile validation
+    if (formData.phone.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
+    // Email validation (signup only)
+    if (!isLogin) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.email)) {
+        toast.error("Please enter a valid email address");
+        return;
+      }
+    }
     (async () => {
       try {
         if (isLogin) {
@@ -88,15 +102,22 @@ export default function AuthModal({
           onLoginSuccess({ name, email });
         }
         onClose();
-      } catch (err) {
+      } catch (err: any) {
         console.error("Auth failed", err);
-        onClose();
+        // toast is already shown by the API interceptor for server errors
       }
     })();
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    // Restrict phone field to digits only, max 10
+    if (name === "phone") {
+      const digits = value.replace(/\D/g, "").slice(0, 10);
+      setFormData({ ...formData, phone: digits });
+      return;
+    }
+    setFormData({ ...formData, [name]: value });
   };
 
   if (!isOpen) return null;
@@ -197,8 +218,10 @@ export default function AuthModal({
                         name="phone"
                         value={formData.phone}
                         onChange={handleInputChange}
-                        placeholder="Mobile Number"
+                        placeholder="Mobile Number (10 digits)"
                         required
+                        inputMode="numeric"
+                        maxLength={10}
                         className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
                       />
                     </div>
@@ -230,8 +253,10 @@ export default function AuthModal({
                           name="phone"
                           value={formData.phone}
                           onChange={handleInputChange}
-                          placeholder="Phone Number"
+                          placeholder="Mobile Number (10 digits)"
                           required={!isLogin}
+                          inputMode="numeric"
+                          maxLength={10}
                           className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
                         />
                       </div>

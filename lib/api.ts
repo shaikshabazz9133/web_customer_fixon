@@ -1,4 +1,5 @@
 import axios from "axios";
+import toast from "react-hot-toast";
 
 const API = axios.create({
   baseURL: "https://dev.backend.fixonn.in/api/v1",
@@ -67,6 +68,15 @@ API.interceptors.response.use(
   (err) => {
     _pendingRequests = Math.max(0, _pendingRequests - 1);
     _notify();
+    // Show a toast for every API error (browser only)
+    if (typeof window !== "undefined") {
+      const message =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        "Something went wrong. Please try again.";
+      toast.error(String(message));
+    }
     return Promise.reject(err);
   },
 );

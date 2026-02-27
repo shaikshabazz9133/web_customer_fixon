@@ -19,6 +19,8 @@ import {
 import Link from "next/link";
 // API-driven page: no local bookingData import
 import Navbar from "@/components/Navbar";
+import Loader from "@/components/Loader";
+import toast from "react-hot-toast";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const MONTHS = [
@@ -282,14 +284,6 @@ export default function ServicePage() {
 
   const [loadingMachines, setLoadingMachines] = useState(false);
   const [loadingServiceTypes, setLoadingServiceTypes] = useState(false);
-  const [toasts, setToasts] = useState<
-    { id: number; type: "success" | "error" | "info"; msg: string }[]
-  >([]);
-  const showToast = (type: "success" | "error" | "info", msg: string) => {
-    const id = Date.now();
-    setToasts((t) => [...t, { id, type, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
-  };
 
   const serviceTypesRef = useRef<HTMLDivElement | null>(null);
   const bookingPanelRef = useRef<HTMLDivElement | null>(null);
@@ -307,14 +301,14 @@ export default function ServicePage() {
             (s: any) => s._id === serviceSlug || s.service_id === serviceSlug,
           );
           if (found) setService(found);
-          else showToast("error", "Service not found");
+          else toast.error("Service not found");
         } else {
-          showToast("error", "Invalid service response");
+          toast.error("Invalid service response");
         }
       })
       .catch((err) => {
         console.error(err);
-        showToast("error", "Failed to load service");
+        toast.error("Failed to load service");
       })
       .finally(() => mounted && setLoadingService(false));
     return () => {
@@ -335,11 +329,11 @@ export default function ServicePage() {
         if (!mounted) return;
         if (d && Array.isArray(d.data))
           setMachines(d.data.filter((m: any) => m.status === "active"));
-        else showToast("error", "Invalid machine types response");
+        else toast.error("Invalid machine types response");
       })
       .catch((err) => {
         console.error(err);
-        showToast("error", "Failed to load machine types");
+        toast.error("Failed to load machine types");
       })
       .finally(() => mounted && setLoadingMachines(false));
     return () => {
@@ -365,11 +359,11 @@ export default function ServicePage() {
             (group: any) => group.service_types || [],
           );
           setServiceTypes(flattened.filter((st: any) => !!st));
-        } else showToast("error", "Invalid service types response");
+        } else toast.error("Invalid service types response");
       })
       .catch((err) => {
         console.error(err);
-        showToast("error", "Failed to load service types");
+        toast.error("Failed to load service types");
       })
       .finally(() => mounted && setLoadingServiceTypes(false));
     return () => {
@@ -377,12 +371,7 @@ export default function ServicePage() {
     };
   }, [selectedMachine, service]);
 
-  if (loadingService)
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-fixon-orange">Loading service…</div>
-      </div>
-    );
+  if (loadingService) return <Loader text="Loading service..." />;
   if (!service)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4">
@@ -497,16 +486,6 @@ export default function ServicePage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
       <Navbar />
-      <div className="fixed right-4 top-24 z-50 flex flex-col gap-2">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`px-4 py-2 rounded-lg text-sm shadow-md text-white ${t.type === "success" ? "bg-green-500" : t.type === "error" ? "bg-red-500" : "bg-blue-500"}`}
-          >
-            {t.msg}
-          </div>
-        ))}
-      </div>
 
       <div className="pt-20">
         <ServiceCarousel slides={carouselSlides} />
@@ -553,8 +532,8 @@ export default function ServicePage() {
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
           {loadingMachines ? (
-            <div className="col-span-4 text-center py-8">
-              Loading machine types…
+            <div className="col-span-4 flex justify-center py-4">
+              <Loader text="Loading machine types..." />
             </div>
           ) : machines.length === 0 ? (
             <div className="col-span-4 text-center text-gray-500 py-8">
@@ -640,7 +619,9 @@ export default function ServicePage() {
 
               <div className="flex flex-col gap-4">
                 {loadingServiceTypes ? (
-                  <div className="py-8 text-center">Loading service types…</div>
+                  <div className="flex justify-center py-4">
+                    <Loader text="Loading service types..." />
+                  </div>
                 ) : serviceTypes.length === 0 ? (
                   <div className="py-8 text-center text-gray-500">
                     No services available for this machine type.

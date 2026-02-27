@@ -6,6 +6,7 @@ import { User, Mail, Phone, Lock, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signup, login } from "@/lib/api";
+import toast from "react-hot-toast";
 
 export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -14,10 +15,32 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const router = useRouter();
+
+  const handleMobileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setMobile(digits);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Validate mobile
+    if (mobile.length !== 10) {
+      toast.error("Mobile number must be exactly 10 digits");
+      return;
+    }
+    // Validate email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
+    // Validate password match
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match");
+      return;
+    }
     try {
       await signup({ username: name, mobile, email, password });
       // login immediately
@@ -30,9 +53,11 @@ export default function SignupPage() {
           JSON.stringify({ name: uname, email, phone: mobile }),
         );
       } catch {}
+      toast.success("Account created successfully!");
       router.push("/");
     } catch (err) {
       console.error("Signup failed", err);
+      // toast is shown by the API interceptor
     }
   };
 
@@ -63,7 +88,7 @@ export default function SignupPage() {
             <p className="text-white/70">Join Fixon for quality services</p>
           </div>
 
-          <form className="space-y-5">
+          <form className="space-y-5" onSubmit={handleSubmit}>
             {/* Name */}
             <div>
               <label className="block text-white/90 font-medium mb-2">
@@ -76,7 +101,10 @@ export default function SignupPage() {
                 />
                 <input
                   type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   placeholder="Enter your name"
+                  required
                   className="w-full pl-12 pr-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/50 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/30 outline-none transition-all"
                 />
               </div>
@@ -94,7 +122,10 @@ export default function SignupPage() {
                 />
                 <input
                   type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email"
+                  required
                   className="w-full pl-12 pr-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/50 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/30 outline-none transition-all"
                 />
               </div>
@@ -112,7 +143,12 @@ export default function SignupPage() {
                 />
                 <input
                   type="tel"
-                  placeholder="Enter mobile number"
+                  value={mobile}
+                  onChange={handleMobileChange}
+                  placeholder="Enter 10-digit mobile number"
+                  required
+                  inputMode="numeric"
+                  maxLength={10}
                   className="w-full pl-12 pr-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/50 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/30 outline-none transition-all"
                 />
               </div>
@@ -130,7 +166,10 @@ export default function SignupPage() {
                 />
                 <input
                   type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="Create password"
+                  required
                   className="w-full pl-12 pr-12 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/50 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/30 outline-none transition-all"
                 />
                 <button
@@ -155,7 +194,10 @@ export default function SignupPage() {
                 />
                 <input
                   type={showConfirmPassword ? "text" : "password"}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Confirm password"
+                  required
                   className="w-full pl-12 pr-12 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/50 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/30 outline-none transition-all"
                 />
                 <button
