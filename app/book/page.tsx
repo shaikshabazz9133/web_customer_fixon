@@ -253,7 +253,6 @@ function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
         onSuccess(user);
       }
     } catch (err: any) {
-      console.error(err);
       // API error toast is shown by the interceptor automatically
     } finally {
       setLoading(false);
