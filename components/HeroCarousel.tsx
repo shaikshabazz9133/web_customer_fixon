@@ -10,7 +10,8 @@ const slides = [
     title: "AC Repair & Service",
     subtitle: "Expert technicians for all AC brands",
     image:
-      "https://images.unsplash.com/photo-1631545806609-4b0c087726f3?w=1200&h=600&fit=crop",
+      "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=1200&h=600&fit=crop&auto=format",
+    fallback: "linear-gradient(135deg, #0a1628 0%, #0d2137 50%, #102a45 100%)",
   },
   {
     id: 2,
@@ -18,6 +19,7 @@ const slides = [
     subtitle: "Complete home care solutions",
     image:
       "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=1200&h=600&fit=crop",
+    fallback: "linear-gradient(135deg, #2d4a22 0%, #1a3a12 50%, #2d5a1b 100%)",
   },
   {
     id: 3,
@@ -25,6 +27,7 @@ const slides = [
     subtitle: "24/7 emergency plumbing support",
     image:
       "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=1200&h=600&fit=crop",
+    fallback: "linear-gradient(135deg, #1a3a5c 0%, #0d2840 50%, #1e4060 100%)",
   },
   {
     id: 4,
@@ -32,6 +35,7 @@ const slides = [
     subtitle: "Safe and certified electricians",
     image:
       "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=1200&h=600&fit=crop",
+    fallback: "linear-gradient(135deg, #3d2a00 0%, #5c4000 50%, #3d2a00 100%)",
   },
   {
     id: 5,
@@ -39,6 +43,7 @@ const slides = [
     subtitle: "Quick fixes for all washing machines",
     image:
       "https://images.unsplash.com/photo-1626806819282-2c1dc01a5e0c?w=1200&h=600&fit=crop",
+    fallback: "linear-gradient(135deg, #1a2a4a 0%, #0d1f3c 50%, #1e2d52 100%)",
   },
   {
     id: 6,
@@ -46,6 +51,7 @@ const slides = [
     subtitle: "Expert fridge repair & maintenance",
     image:
       "https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?w=1200&h=600&fit=crop",
+    fallback: "linear-gradient(135deg, #0d2d3a 0%, #062030 50%, #0d3040 100%)",
   },
 ];
 
@@ -78,6 +84,11 @@ export default function HeroCarousel() {
           transition={{ duration: 0.7 }}
           className="absolute inset-0"
         >
+          {/* Fallback gradient — always visible, image layers on top when loaded */}
+          <div
+            className="absolute inset-0"
+            style={{ background: slides[currentSlide].fallback }}
+          />
           <div
             className="absolute inset-0 bg-cover bg-center"
             style={{ backgroundImage: `url(${slides[currentSlide].image})` }}

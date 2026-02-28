@@ -90,7 +90,7 @@ export default function ServicesSection() {
         ) : error ? (
           <div className="text-center py-10 text-red-500">{error}</div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {services.map((service, index) => (
               <motion.div
                 key={service._id}
@@ -98,54 +98,56 @@ export default function ServicesSection() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.5, delay: index * 0.07 }}
-                whileHover={{ y: -6 }}
-                className="group relative h-64 rounded-2xl overflow-hidden cursor-pointer shadow-md hover:shadow-fixon-card transition-all duration-300"
+                whileHover={{
+                  y: -6,
+                  boxShadow: "0 20px 40px rgba(0,0,0,0.12)",
+                }}
+                className="group bg-white rounded-2xl overflow-hidden cursor-pointer shadow-sm border border-gray-100 hover:border-orange-200 transition-all duration-300"
                 onClick={() => handleClick(service)}
               >
-                {/* Background image */}
-                <div
-                  className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-110"
-                  style={{
-                    backgroundImage: `url(${service.service_image?.[0] || "/placeholder.jpg"})`,
-                  }}
-                />
-
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10 group-hover:from-black/90 group-hover:via-black/50 transition-all duration-300" />
-
-                <div className="absolute top-3 left-3">
-                  <div
-                    className={`w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center shadow-lg`}
-                  >
-                    <img
-                      src={service.service_image?.[0] || "/placeholder.jpg"}
-                      alt={service.service_name}
-                      className="w-6 h-6 object-cover rounded"
-                    />
+                {/* Image container */}
+                <div className="relative h-44 overflow-hidden bg-gradient-to-br from-orange-50 to-red-50">
+                  <img
+                    src={service.service_image?.[0] || "/placeholder.jpg"}
+                    alt={service.service_name}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                  />
+                  {/* Subtle overlay on hover */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  {/* Top-right badge */}
+                  <div className="absolute top-3 right-3">
+                    <span className="text-xs font-semibold bg-white/90 backdrop-blur-sm text-orange-600 px-2.5 py-1 rounded-full shadow-sm border border-orange-100">
+                      Available
+                    </span>
                   </div>
                 </div>
 
-                <div className="absolute top-3 right-3">
-                  <span className="text-xs font-semibold bg-white/20 backdrop-blur-sm text-white px-2 py-1 rounded-full border border-white/30">
-                    {/* Unknown count from API; show Types */}
-                    Types
-                  </span>
-                </div>
-
-                <div className="absolute bottom-0 left-0 right-0 p-4">
-                  <h3 className="text-lg font-bold text-white leading-tight mb-1">
+                {/* Card body */}
+                <div className="p-5">
+                  <h3 className="text-base font-bold text-gray-800 mb-2 leading-snug group-hover:text-orange-600 transition-colors duration-200">
                     {service.service_name}
                   </h3>
-                  <p className="text-white/75 text-xs leading-snug line-clamp-2 mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 translate-y-2 group-hover:translate-y-0">
-                    {service.service_description}
+                  <p className="text-gray-500 text-xs leading-relaxed line-clamp-2 mb-4 min-h-[2.5rem]">
+                    {service.service_description ||
+                      "Professional service with certified experts. Fast, reliable & affordable."}
                   </p>
-                  <div className="flex items-center gap-1 text-fixon-orange text-xs font-semibold">
-                    <span>Book Now</span>
-                    <ArrowRight
-                      size={14}
-                      className="group-hover:translate-x-1 transition-transform"
-                    />
+
+                  {/* CTA row */}
+                  <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                    <span className="text-orange-600 text-xs font-bold uppercase tracking-wide">
+                      Book Now
+                    </span>
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center shadow-md group-hover:shadow-orange-300 group-hover:scale-110 transition-all duration-300">
+                      <ArrowRight
+                        size={14}
+                        className="text-white group-hover:translate-x-0.5 transition-transform"
+                      />
+                    </div>
                   </div>
                 </div>
+
+                {/* Bottom accent line */}
+                <div className="h-0.5 bg-gradient-to-r from-orange-400 to-red-500 transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
               </motion.div>
             ))}
           </div>
