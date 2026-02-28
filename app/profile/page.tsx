@@ -614,7 +614,6 @@ export default function ProfilePage() {
                               onChange={(e) =>
                                 handleChange("address", e.target.value)
                               }
-                              rows={3}
                               className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fixon-orange focus:ring-4 focus:ring-fixon-orange/10 outline-none transition-all"
                             />
                             <input
