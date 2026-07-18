@@ -388,6 +388,14 @@ function AddressForm({
       onChange({ ...address, [key]: e.target.value });
   // Google Places Autocomplete for full address
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // Always hold the latest address/onChange so the (once-registered) Google
+  // place_changed listener never merges into a stale snapshot.
+  const addressRef = useRef(address);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    addressRef.current = address;
+    onChangeRef.current = onChange;
+  });
 
   useEffect(() => {
     const key = "AIzaSyBhXIILVsHoo0FDym93WcZkryavuEOXJv0";
@@ -422,14 +430,15 @@ function AddressForm({
           }
           const lat = place.geometry?.location?.lat?.() ?? null;
           const lng = place.geometry?.location?.lng?.() ?? null;
-          onChange({
-            ...address,
+          const cur = addressRef.current;
+          onChangeRef.current({
+            ...cur,
             address: formatted,
-            pin: pincode || address.pin,
-            city: city || address.city,
-            state: state || address.state,
-            lat: lat ? String(lat) : address.lat,
-            lng: lng ? String(lng) : address.lng,
+            pin: pincode || cur.pin,
+            city: city || cur.city,
+            state: state || cur.state,
+            lat: lat != null ? String(lat) : cur.lat,
+            lng: lng != null ? String(lng) : cur.lng,
           });
         });
       } catch (e) {
@@ -498,6 +507,26 @@ function AddressForm({
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1.5">
+          Alternate Mobile (Optional)
+        </label>
+        <input
+          type="tel"
+          value={address.alternate_phone}
+          onChange={(e) =>
+            onChange({
+              ...address,
+              alternate_phone: e.target.value.replace(/\D/g, "").slice(0, 10),
+            })
+          }
+          placeholder="10-digit alternate mobile number"
+          inputMode="numeric"
+          maxLength={10}
+          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1.5">
           Full Address *
         </label>
         <input
@@ -514,26 +543,28 @@ function AddressForm({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">
-            Door No
+            Door No *
           </label>
           <input
             type="text"
             value={address.door_no}
             onChange={set("door_no")}
             placeholder="Door / Flat No"
+            required
             className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">
-            Street
+            Street *
           </label>
           <input
             type="text"
             value={address.street}
             onChange={set("street")}
             placeholder="Street name"
+            required
             className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
           />
         </div>
@@ -587,6 +618,7 @@ function AddressForm({
 interface AddressData {
   name: string;
   phone: string;
+  alternate_phone: string;
   address: string; // Full address
   door_no: string;
   street: string;
@@ -602,6 +634,7 @@ interface AddressData {
 const emptyAddress = (): AddressData => ({
   name: "",
   phone: "",
+  alternate_phone: "",
   address: "",
   door_no: "",
   street: "",
@@ -613,6 +646,37 @@ const emptyAddress = (): AddressData => ({
   lat: "",
   lng: "",
 });
+
+// Resolve lat/lng for a free-typed address via the Google Geocoder.
+// The backend requires lat/lng, so we fall back to this when the user didn't
+// pick a Places suggestion (or geometry wasn't returned).
+const geocodeAddress = (
+  addressStr: string,
+): Promise<{ lat: string; lng: string } | null> => {
+  return new Promise((resolve) => {
+    try {
+      const google = (window as any).google;
+      if (!google?.maps?.Geocoder || !addressStr.trim()) {
+        resolve(null);
+        return;
+      }
+      const geocoder = new google.maps.Geocoder();
+      geocoder.geocode(
+        { address: addressStr },
+        (results: any[], status: string) => {
+          if (status === "OK" && results?.[0]?.geometry?.location) {
+            const loc = results[0].geometry.location;
+            resolve({ lat: String(loc.lat()), lng: String(loc.lng()) });
+          } else {
+            resolve(null);
+          }
+        },
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+};
 
 // ─── Step indicator ─────────────────────────────────────────────────────────
 const STEPS = [
@@ -723,7 +787,11 @@ export default function BookPage() {
     address.name.trim() &&
     address.phone.trim().length === 10 &&
     /^\d{10}$/.test(address.phone.trim()) &&
+    (!address.alternate_phone.trim() ||
+      /^\d{10}$/.test(address.alternate_phone.trim())) &&
     address.address.trim() &&
+    address.door_no.trim() &&
+    address.street.trim() &&
     address.pin.trim().length === 6;
 
   const formatDate = (d: Date) =>
@@ -977,7 +1045,7 @@ export default function BookPage() {
                     onClick={() => {
                       if (!isAddressValid()) {
                         toast.error(
-                          "Please fill Name, Mobile (10 digits), Address and Pincode before continuing.",
+                          "Please fill Name, Mobile (10 digits), Address, Door No, Street and Pincode before continuing. Alternate mobile, if entered, must be 10 digits.",
                         );
                         return;
                       }
@@ -1056,10 +1124,34 @@ export default function BookPage() {
                       setCreatingOrder(true);
                       try {
                         const service_date = selectedDate
-                          ? selectedDate.toISOString().split("T")[0]
+                          ? `${selectedDate.getFullYear()}-${String(
+                              selectedDate.getMonth() + 1,
+                            ).padStart(
+                              2,
+                              "0",
+                            )}-${String(selectedDate.getDate()).padStart(2, "0")}`
                           : (selection.selectedDate ?? "");
                         const service_time =
                           selectedSlot || selection.selectedTime || "";
+
+                        // Backend requires lat/lng. Use captured coords from the
+                        // Places selection; otherwise geocode the typed address.
+                        let lat = address.lat || "";
+                        let lng = address.lng || "";
+                        if (!lat || !lng) {
+                          const geo = await geocodeAddress(address.address);
+                          if (geo) {
+                            lat = geo.lat;
+                            lng = geo.lng;
+                          }
+                        }
+                        if (!lat || !lng) {
+                          toast.error(
+                            "Could not determine location for this address. Please pick your address from the suggestions.",
+                          );
+                          setCreatingOrder(false);
+                          return;
+                        }
 
                         const orderBody = {
                           service_id:
@@ -1091,12 +1183,13 @@ export default function BookPage() {
                             name: address.name,
                             email: (user && user.email) || "",
                             mobile: address.phone,
+                            alternate_mobile: address.alternate_phone || "",
                             address: address.address,
                             door_no: address.door_no || "",
                             street_name: address.street || "",
                             landmark: address.landmark || "",
-                            lat: address.lat || "",
-                            lng: address.lng || "",
+                            lat,
+                            lng,
                             pincode: address.pin || "",
                           },
                           order_reason: address.issue || "",

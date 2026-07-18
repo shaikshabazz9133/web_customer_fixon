@@ -861,7 +861,9 @@ export default function ServicePage() {
                                           {bookingFor?.name}
                                         </p>
                                         <p className="text-[11px] text-gray-500 leading-snug">
-                                          {bookingFor?.description}
+                                          {bookingFor?.description
+                                            ?.replace(/<[^>]*>/g, "")
+                                            .trim()}
                                         </p>
                                         <div className="flex items-center gap-3 mt-2">
                                           <span className="flex items-center gap-1 text-[11px] text-gray-400">
