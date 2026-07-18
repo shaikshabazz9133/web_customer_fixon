@@ -145,32 +145,45 @@ export default function AuthModal({
           >
             <div className="bg-white rounded-3xl shadow-2xl overflow-hidden">
               {/* Header */}
-              <div className="relative h-32 bg-fixon-gradient flex items-center justify-center">
+              <div className="relative bg-fixon-gradient px-8 pt-8 pb-7 overflow-hidden">
+                {/* decorative circles */}
+                <div className="absolute -top-10 -right-8 w-32 h-32 rounded-full bg-white/10" />
+                <div className="absolute -bottom-12 -left-10 w-32 h-32 rounded-full bg-white/10" />
                 <button
                   onClick={onClose}
-                  className="absolute top-4 right-4 p-2 bg-white/20 rounded-full hover:bg-white/30 transition-all"
+                  className="absolute top-4 right-4 p-2 bg-white/20 rounded-full hover:bg-white/30 transition-all z-10"
                 >
                   <X className="text-white" size={20} />
                 </button>
-                <div className="text-center">
-                  <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-2 mx-auto">
-                    <span className="text-3xl font-bold gradient-text">F</span>
+                <div className="relative text-center">
+                  <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mb-3 mx-auto overflow-hidden ring-4 ring-white/30">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/fixon.jpeg"
+                      alt="Fixon"
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                   <h2 className="text-2xl font-bold text-white">
                     {isLogin ? "Welcome Back" : "Create Account"}
                   </h2>
+                  <p className="text-sm text-white/80 mt-1">
+                    {isLogin
+                      ? "Sign in to continue to Fixon"
+                      : "Join Fixon for quality home services"}
+                  </p>
                 </div>
               </div>
 
               {/* Form */}
-              <div className="p-8">
+              <div className="p-6 sm:p-8">
                 {/* Toggle Tabs */}
                 <div className="flex bg-gray-100 rounded-full p-1 mb-6">
                   <button
                     onClick={() => setIsLogin(true)}
-                    className={`flex-1 py-2.5 rounded-full font-medium transition-all ${
+                    className={`flex-1 py-2.5 rounded-full font-semibold transition-all ${
                       isLogin
-                        ? "bg-white text-fixon-red shadow-md"
+                        ? "bg-fixon-gradient text-white shadow-md"
                         : "text-gray-600 hover:text-gray-800"
                     }`}
                   >
@@ -178,9 +191,9 @@ export default function AuthModal({
                   </button>
                   <button
                     onClick={() => setIsLogin(false)}
-                    className={`flex-1 py-2.5 rounded-full font-medium transition-all ${
+                    className={`flex-1 py-2.5 rounded-full font-semibold transition-all ${
                       !isLogin
-                        ? "bg-white text-fixon-red shadow-md"
+                        ? "bg-fixon-gradient text-white shadow-md"
                         : "text-gray-600 hover:text-gray-800"
                     }`}
                   >

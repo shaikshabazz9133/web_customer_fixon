@@ -302,13 +302,30 @@ export default function ProfilePage() {
         resp?.data?.filepath ??
         resp?.filepath ??
         null;
-      toast.dismiss(loadingId);
-      if (fp) {
-        setProfileData((p: any) => ({ ...p, profile_pic: fp }));
-        toast.success("Image uploaded successfully");
-      } else {
+      if (!fp) {
+        toast.dismiss(loadingId);
         toast.error("Upload finished but no file returned");
+        return;
       }
+      // Persist the new photo using the same profile-update API so it is
+      // saved without needing to open Edit Profile.
+      toast.loading("Saving photo...", { id: loadingId });
+      const payload = {
+        username: profileData.name,
+        email: profileData.email,
+        mobile: profileData.phone,
+        address: profileData.address,
+        pincode: profileData.pincode ?? profileData.pin ?? "",
+        profile_pic: fp,
+      };
+      const updateResp = await updateCustomer(payload);
+      const updated = updateResp?.data ?? updateResp?.customer ?? updateResp ?? {};
+      setProfileData((p: any) => ({
+        ...p,
+        profile_pic: updated.profile_pic ?? fp,
+      }));
+      toast.dismiss(loadingId);
+      toast.success("Profile photo updated");
     } catch (err) {
       console.error(err);
       toast.dismiss(loadingId);
@@ -363,21 +380,40 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
       {/* Header */}
-      <div className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center gap-4">
+      <div className="bg-fixon-gradient text-white shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Link
+                href="/"
+                className="p-2 hover:bg-white/15 rounded-lg transition-colors shrink-0"
+                aria-label="Go back"
+              >
+                <ArrowLeft size={22} className="text-white" />
+              </Link>
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl md:text-3xl font-bold truncate">
+                  My Profile
+                </h1>
+                <p className="text-white/80 text-xs sm:text-sm truncate">
+                  Manage your profile
+                </p>
+              </div>
+            </div>
             <Link
               href="/"
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              className="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity"
             >
-              <ArrowLeft size={24} className="text-gray-600" />
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg overflow-hidden ring-2 ring-white/30 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/fixon.jpeg"
+                  alt="Fixon"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <span className="hidden sm:block font-bold text-lg">Fixon</span>
             </Link>
-            <div>
-              <h1 className="text-3xl font-bold gradient-text">My Profile</h1>
-              <p className="text-gray-600">
-                Manage your profile and work orders
-              </p>
-            </div>
           </div>
         </div>
       </div>
@@ -432,13 +468,13 @@ export default function ProfilePage() {
               </div>
 
               <div className="space-y-3">
-                <div className="p-4 bg-gradient-to-br from-fixon-red/5 to-fixon-orange/5 rounded-xl">
+                <div className="p-4 bg-fixon-primary/5 rounded-xl">
                   <p className="text-3xl font-bold gradient-text">
                     {totalOrdersCount}
                   </p>
                   <p className="text-sm text-gray-600">Total Orders</p>
                 </div>
-                <div className="p-4 bg-gradient-to-br from-fixon-red/5 to-fixon-orange/5 rounded-xl">
+                <div className="p-4 bg-fixon-primary/5 rounded-xl">
                   <div className="flex gap-6 justify-center">
                     <div className="text-center">
                       <p className="text-2xl font-bold gradient-text">
@@ -469,6 +505,7 @@ export default function ProfilePage() {
                   <User size={20} />
                   <span className="font-medium">Profile Details</span>
                 </button>
+                {/* Work Orders tab temporarily hidden
                 <button
                   onClick={() => setActiveTab("orders")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
@@ -480,6 +517,7 @@ export default function ProfilePage() {
                   <FileText size={20} />
                   <span className="font-medium">Work Orders</span>
                 </button>
+                */}
               </div>
             </div>
           </motion.div>
@@ -705,7 +743,7 @@ export default function ProfilePage() {
                           <div className="flex flex-wrap gap-3">
                             <button
                               onClick={() => setSelectedOrder(order)}
-                              className="flex items-center gap-2 px-4 py-2 border-2 border-fixon-orange text-fixon-red rounded-lg hover:bg-fixon-orange/5 transition-all font-medium"
+                              className="flex items-center gap-2 px-4 py-2 border-2 border-fixon-orange text-fixon-red rounded-lg hover:bg-fixon-primary/5 transition-all font-medium"
                             >
                               <Eye size={18} />
                               View Details
@@ -713,7 +751,13 @@ export default function ProfilePage() {
                             {order.status === "Completed" && (
                               <button
                                 onClick={() => handleDownloadInvoice(order)}
-                                className="flex items-center gap-2 px-4 py-2 bg-fixon-gradient text-white rounded-lg hover:shadow-fixon-glow transition-all font-medium"
+                                disabled={Number(order.raw?.invoice_generated) !== 1}
+                                title={
+                                  Number(order.raw?.invoice_generated) !== 1
+                                    ? "Invoice not generated yet"
+                                    : undefined
+                                }
+                                className="flex items-center gap-2 px-4 py-2 bg-fixon-gradient text-white rounded-lg hover:shadow-fixon-glow transition-all font-medium disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none"
                               >
                                 <Download size={18} />
                                 Download Invoice
@@ -876,14 +920,22 @@ export default function ProfilePage() {
 
                   {/* Action Buttons */}
                   {selectedOrder.status === "Completed" && (
-                    <div className="mt-6 flex gap-3">
+                    <div className="mt-6 flex flex-col gap-2">
                       <button
                         onClick={() => handleDownloadInvoice(selectedOrder)}
-                        className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-fixon-gradient text-white rounded-xl font-semibold hover:shadow-fixon-glow transition-all"
+                        disabled={
+                          Number(selectedOrder.raw?.invoice_generated) !== 1
+                        }
+                        className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-fixon-gradient text-white rounded-xl font-semibold hover:shadow-fixon-glow transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none"
                       >
                         <Download size={20} />
                         Download Invoice
                       </button>
+                      {Number(selectedOrder.raw?.invoice_generated) !== 1 && (
+                        <p className="text-xs text-gray-500 text-center">
+                          Invoice not generated yet.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

@@ -55,19 +55,19 @@ export default function AboutSection() {
 
             {/* Stats */}
             <div className="grid grid-cols-2 gap-6">
-              <div className="text-center p-4 bg-gradient-to-br from-fixon-red/10 to-fixon-orange/10 rounded-xl">
+              <div className="text-center p-4 bg-fixon-primary/10 rounded-xl">
                 <h3 className="text-4xl font-bold gradient-text mb-1">10K+</h3>
                 <p className="text-gray-600">Happy Customers</p>
               </div>
-              <div className="text-center p-4 bg-gradient-to-br from-fixon-red/10 to-fixon-orange/10 rounded-xl">
+              <div className="text-center p-4 bg-fixon-primary/10 rounded-xl">
                 <h3 className="text-4xl font-bold gradient-text mb-1">500+</h3>
                 <p className="text-gray-600">Expert Technicians</p>
               </div>
-              <div className="text-center p-4 bg-gradient-to-br from-fixon-red/10 to-fixon-orange/10 rounded-xl">
+              <div className="text-center p-4 bg-fixon-primary/10 rounded-xl">
                 <h3 className="text-4xl font-bold gradient-text mb-1">98%</h3>
                 <p className="text-gray-600">Satisfaction Rate</p>
               </div>
-              <div className="text-center p-4 bg-gradient-to-br from-fixon-red/10 to-fixon-orange/10 rounded-xl">
+              <div className="text-center p-4 bg-fixon-primary/10 rounded-xl">
                 <h3 className="text-4xl font-bold gradient-text mb-1">24/7</h3>
                 <p className="text-gray-600">Service Available</p>
               </div>

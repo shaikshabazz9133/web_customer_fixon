@@ -50,7 +50,7 @@ export default function HowItWorks() {
 
         <div className="relative">
           {/* Timeline connector */}
-          <div className="hidden lg:block absolute top-24 left-0 right-0 h-1 bg-gradient-to-r from-fixon-red via-fixon-orange to-fixon-red transform -translate-y-1/2" />
+          <div className="hidden lg:block absolute top-24 left-0 right-0 h-1 bg-fixon-primary transform -translate-y-1/2" />
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 relative">
             {steps.map((step, index) => (

@@ -137,7 +137,7 @@ export default function ServicesSection() {
                     <span className="text-orange-600 text-xs font-bold uppercase tracking-wide">
                       Book Now
                     </span>
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center shadow-md group-hover:shadow-orange-300 group-hover:scale-110 transition-all duration-300">
+                    <div className="w-8 h-8 rounded-full bg-fixon-primary flex items-center justify-center shadow-md group-hover:shadow-orange-300 group-hover:scale-110 transition-all duration-300">
                       <ArrowRight
                         size={14}
                         className="text-white group-hover:translate-x-0.5 transition-transform"
@@ -147,7 +147,7 @@ export default function ServicesSection() {
                 </div>
 
                 {/* Bottom accent line */}
-                <div className="h-0.5 bg-gradient-to-r from-orange-400 to-red-500 transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
+                <div className="h-0.5 bg-fixon-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
               </motion.div>
             ))}
           </div>

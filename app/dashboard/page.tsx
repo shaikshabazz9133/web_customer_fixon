@@ -28,27 +28,90 @@ import Loader from "@/components/Loader";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 
+// Razorpay publishable key. Set NEXT_PUBLIC_RAZORPAY_KEY_ID in your env;
+// falls back to a test-key placeholder for local development.
+const RAZORPAY_KEY_ID =
+  process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "rzp_test_1DP5mmOlF5G5ag";
+
+// Lazily load the Razorpay Checkout script only when needed.
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if ((window as any).Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export default function DashboardPage() {
   const [upcomingBookings, setUpcomingBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<any | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [customer, setCustomer] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [activeTab, setActiveTab] = useState("all");
   const PAGE_SIZE = 3;
   const router = useRouter();
 
-  // Filter bookings by the search query across the visible fields.
+  // Normalize legacy "canceled" spelling to "cancelled" so both collapse
+  // into a single status/tab.
+  const normalizeStatus = (s: string) => {
+    const key = (s || "").trim().toLowerCase();
+    return key === "canceled" ? "cancelled" : key;
+  };
+
+  // Distinct statuses present in the data → drives the tabs.
+  const statusTabs = useMemo(() => {
+    const set = new Map<string, string>(); // normalized key -> display label
+    upcomingBookings.forEach((b) => {
+      const key = normalizeStatus(b.status);
+      if (!key) return;
+      if (!set.has(key)) {
+        // Title-case the normalized key for a clean label.
+        set.set(key, key.charAt(0).toUpperCase() + key.slice(1));
+      }
+    });
+    return [
+      { key: "all", label: "All", count: upcomingBookings.length },
+      ...Array.from(set.entries()).map(([key, label]) => ({
+        key,
+        label,
+        count: upcomingBookings.filter(
+          (b) => normalizeStatus(b.status) === key,
+        ).length,
+      })),
+    ];
+  }, [upcomingBookings]);
+
+  // Filter bookings by the active status tab and the search query.
   const filteredBookings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return upcomingBookings;
-    return upcomingBookings.filter((b) =>
-      [b.service, b.machineType, b.date, b.time, b.technician, b.technicianMobile, b.status, b.address, b.id]
+    return upcomingBookings.filter((b) => {
+      const matchesTab =
+        activeTab === "all" || normalizeStatus(b.status) === activeTab;
+      if (!matchesTab) return false;
+      if (!q) return true;
+      return [
+        b.service,
+        b.machineType,
+        b.date,
+        b.time,
+        b.technician,
+        b.technicianMobile,
+        b.status,
+        b.address,
+        b.id,
+      ]
         .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
-    );
-  }, [upcomingBookings, search]);
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [upcomingBookings, search, activeTab]);
 
   const totalPages = Math.max(1, Math.ceil(filteredBookings.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -57,10 +120,10 @@ export default function DashboardPage() {
     currentPage * PAGE_SIZE,
   );
 
-  // Reset to first page whenever the search changes.
+  // Reset to first page whenever the search or active tab changes.
   useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [search, activeTab]);
 
   useEffect(() => {
     fetchBookings();
@@ -85,10 +148,6 @@ export default function DashboardPage() {
       const resp = await getCustomerOrders();
       const records = resp?.data?.records ?? resp?.records ?? resp?.data ?? [];
       const mapped = (records as any[])
-        .filter((r) => {
-          const s = (r.order_status || "").toLowerCase();
-          return s !== "canceled" && s !== "cancelled" && s !== "completed";
-        })
         .map((r) => ({
           raw: r,
           id: r.order_id ? `#${r.order_id}` : r._id,
@@ -121,7 +180,7 @@ export default function DashboardPage() {
       const loadingToast = toast.loading("Cancelling order...");
       const idParam =
         selected.orderId ?? selected.raw?.order_id ?? selected.raw?._id;
-      const resp = await updateOrderStatus(idParam, "canceled");
+      const resp = await updateOrderStatus(idParam, "cancelled");
       toast.dismiss(loadingToast);
       toast.success("Order cancelled successfully");
       setConfirmCancel(false);
@@ -130,6 +189,66 @@ export default function DashboardPage() {
     } catch (err) {
       console.error(err);
       // API error toast shown by interceptor
+    }
+  }
+
+  async function handlePayNow(order: any) {
+    const amount = Number(order?.charge ?? order?.raw?.service_charge ?? 0);
+    if (!amount || amount <= 0) {
+      toast.error("Invalid amount for this order");
+      return;
+    }
+    setPaying(true);
+    const loadingId = toast.loading("Opening payment gateway...");
+    const ok = await loadRazorpayScript();
+    if (!ok) {
+      toast.dismiss(loadingId);
+      setPaying(false);
+      toast.error("Failed to load payment gateway. Please try again.");
+      return;
+    }
+    toast.dismiss(loadingId);
+
+    const options: any = {
+      key: RAZORPAY_KEY_ID,
+      amount: Math.round(amount * 100), // amount in paise
+      currency: "INR",
+      name: "Fixon",
+      description: `Payment for ${order?.service ?? "service"} · Order ${order?.id ?? ""}`,
+      image: "/fixon.jpeg",
+      prefill: {
+        name: customer?.username ?? customer?.name ?? "",
+        email: customer?.email ?? "",
+        contact: customer?.mobile ?? "",
+      },
+      notes: {
+        order_id: String(order?.orderId ?? order?.raw?.order_id ?? ""),
+      },
+      theme: { color: "#C62828" },
+      handler: function () {
+        toast.success("Payment successful");
+        setPaying(false);
+        setSelected(null);
+        fetchBookings();
+      },
+      modal: {
+        ondismiss: function () {
+          setPaying(false);
+        },
+      },
+    };
+
+    try {
+      const rzp = new (window as any).Razorpay(options);
+      rzp.on("payment.failed", function () {
+        toast.error("Payment failed. Please try again.");
+        setPaying(false);
+      });
+      rzp.open();
+    } catch (e) {
+      console.error(e);
+      setPaying(false);
+      toast.error("Could not open payment gateway");
     }
   }
 
@@ -145,37 +264,36 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
       {/* Header */}
-      <div className="bg-fixon-gradient text-white py-6 px-4">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => router.push("/")}
-              className="group flex items-center gap-2 pl-2.5 pr-4 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-sm shadow-sm hover:shadow-md text-sm font-semibold transition-all duration-200"
-              aria-label="Back to home"
+      <div className="bg-fixon-gradient text-white py-3 px-4">
+        <div className="max-w-7xl mx-auto flex justify-between items-center gap-4">
+          <div className="flex items-center gap-4">
+            {/* Breadcrumb-style back link */}
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-white/80 hover:text-white text-sm font-medium transition-colors group"
             >
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-white/25 group-hover:bg-white/40 transition-colors">
-                <ChevronLeft
-                  size={16}
-                  className="transition-transform duration-200 group-hover:-translate-x-0.5"
-                />
-              </span>
-              Back
-            </button>
+              <ChevronLeft
+                size={16}
+                className="transition-transform duration-200 group-hover:-translate-x-0.5"
+              />
+              Back to Home
+            </Link>
+            <span className="h-6 w-px bg-white/20" />
             <div>
               <Link
                 href="/"
-                className="text-2xl font-bold hover:opacity-80 transition-opacity cursor-pointer"
+                className="text-xl font-bold hover:opacity-80 transition-opacity cursor-pointer leading-tight"
               >
                 Fixon
               </Link>
-              <p className="text-white/80 text-sm">Dashboard</p>
+              <p className="text-white/80 text-xs">Dashboard</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
             className="p-2 hover:bg-white/10 rounded-lg transition-colors"
           >
-            <LogOut size={24} />
+            <LogOut size={22} />
           </button>
         </div>
       </div>
@@ -183,7 +301,8 @@ export default function DashboardPage() {
       <div className="max-w-7xl mx-auto py-8 px-4">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Sidebar */}
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 space-y-6">
+            {/* Profile card */}
             <div className="glass-effect rounded-2xl p-6 sticky top-6">
               <div className="text-center mb-6">
                 <div className="w-20 h-20 bg-fixon-gradient rounded-full flex items-center justify-center text-white font-bold text-2xl mx-auto mb-3 overflow-hidden">
@@ -223,43 +342,62 @@ export default function DashboardPage() {
                   <ChevronRight size={18} />
                 </Link>
               </nav>
+
+              {/* Quick Actions */}
+              <div className="mt-6 pt-6 border-t border-gray-100 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">
+                  Quick Actions
+                </p>
+                <Link
+                  href="/#services"
+                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-fixon-orange/5 border border-transparent hover:border-fixon-orange/20 transition-all group"
+                >
+                  <div className="w-10 h-10 shrink-0 bg-fixon-gradient rounded-lg flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <Calendar className="text-white" size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-sm text-gray-800">
+                      Book Service
+                    </h4>
+                    <p className="text-xs text-gray-500 truncate">
+                      Schedule a new service
+                    </p>
+                  </div>
+                </Link>
+
+                <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-green-50 border border-transparent hover:border-green-100 transition-all cursor-pointer group">
+                  <div className="w-10 h-10 shrink-0 bg-green-500 rounded-lg flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <Clock className="text-white" size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-sm text-gray-800">
+                      Track Service
+                    </h4>
+                    <p className="text-xs text-gray-500 truncate">
+                      View live technician location
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-purple-50 border border-transparent hover:border-purple-100 transition-all cursor-pointer group">
+                  <div className="w-10 h-10 shrink-0 bg-purple-500 rounded-lg flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <User className="text-white" size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-sm text-gray-800">
+                      Help &amp; Support
+                    </h4>
+                    <p className="text-xs text-gray-500 truncate">
+                      Contact customer care
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
           {/* Main Content */}
           <div className="lg:col-span-3 space-y-6">
-            {/* Quick Actions */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Link
-                href="/#services"
-                className="glass-effect rounded-2xl p-6 hover:shadow-fixon-card transition-all group"
-              >
-                <div className="w-12 h-12 bg-fixon-gradient rounded-xl flex items-center justify-center mb-3">
-                  <Calendar className="text-white" size={24} />
-                </div>
-                <h3 className="font-bold mb-1">Book Service</h3>
-                <p className="text-sm text-gray-600">Schedule a new service</p>
-              </Link>
-
-              <div className="glass-effect rounded-2xl p-6">
-                <div className="w-12 h-12 bg-green-500 rounded-xl flex items-center justify-center mb-3">
-                  <Clock className="text-white" size={24} />
-                </div>
-                <h3 className="font-bold mb-1">Track Service</h3>
-                <p className="text-sm text-gray-600">
-                  View live technician location
-                </p>
-              </div>
-
-              <div className="glass-effect rounded-2xl p-6">
-                <div className="w-12 h-12 bg-purple-500 rounded-xl flex items-center justify-center mb-3">
-                  <User className="text-white" size={24} />
-                </div>
-                <h3 className="font-bold mb-1">Help & Support</h3>
-                <p className="text-sm text-gray-600">Contact customer care</p>
-              </div>
-            </div>
-
             {/* Upcoming Bookings */}
             <div className="glass-effect rounded-2xl p-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -287,12 +425,43 @@ export default function DashboardPage() {
                   )}
                 </div>
               </div>
+
+              {/* Status Tabs */}
+              {!loading && upcomingBookings.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-100 pb-4">
+                  {statusTabs.map((tab) => (
+                    <button
+                      key={tab.key}
+                      onClick={() => setActiveTab(tab.key)}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold capitalize transition-all ${
+                        activeTab === tab.key
+                          ? "bg-fixon-gradient text-white shadow-fixon-glow"
+                          : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      }`}
+                    >
+                      {tab.label}
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold ${
+                          activeTab === tab.key
+                            ? "bg-white/25 text-white"
+                            : "bg-white text-gray-500"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {loading && <Loader text="Loading bookings..." />}
               {!loading && filteredBookings.length === 0 && (
                 <div className="text-center py-12 text-gray-500">
                   {upcomingBookings.length === 0
                     ? "No upcoming bookings yet."
-                    : `No bookings match "${search}".`}
+                    : search
+                      ? `No bookings match "${search}".`
+                      : "No bookings in this status."}
                 </div>
               )}
               <div className="space-y-4">
@@ -304,9 +473,14 @@ export default function DashboardPage() {
                   >
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <h3 className="text-xl font-bold text-gray-800">
-                          {booking.service}
-                        </h3>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-xl font-bold text-gray-800">
+                            {booking.service}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-md bg-fixon-orange/10 text-fixon-orange text-xs font-semibold">
+                            Order {booking.id}
+                          </span>
+                        </div>
                         <p className="text-gray-600">
                           {booking.machineType ?? ""}
                         </p>
@@ -356,15 +530,29 @@ export default function DashboardPage() {
                       >
                         View Booking
                       </button>
-                      <button
-                        onClick={() => {
-                          setSelected(booking);
-                          setConfirmCancel(true);
-                        }}
-                        className="px-4 py-2 border-2 border-red-500 text-red-500 rounded-lg font-medium hover:bg-red-50 transition-all"
-                      >
-                        Cancel
-                      </button>
+                      {normalizeStatus(booking.status) === "completed" && (
+                        <button
+                          disabled={paying}
+                          onClick={() => handlePayNow(booking)}
+                          className="px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-all flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          <IndianRupee size={16} />
+                          {paying ? "Processing..." : "Pay Now"}
+                        </button>
+                      )}
+                      {!["cancelled", "completed"].includes(
+                        normalizeStatus(booking.status),
+                      ) && (
+                        <button
+                          onClick={() => {
+                            setSelected(booking);
+                            setConfirmCancel(true);
+                          }}
+                          className="px-4 py-2 border-2 border-red-500 text-red-500 rounded-lg font-medium hover:bg-red-50 transition-all"
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   </motion.div>
                 ))}
@@ -521,64 +709,84 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              {/* Visiting charges notice */}
-              <div className="mt-4 rounded-xl border border-fixon-orange/30 bg-fixon-orange/5 p-4">
-                <div className="flex items-center justify-between mb-1">
-                  <p className="flex items-center gap-2 text-sm font-bold text-fixon-orange">
-                    <Info size={16} /> Visiting Charges Applicable
-                  </p>
-                  <span className="flex items-center text-base font-extrabold text-fixon-orange">
-                    <IndianRupee size={15} />0
-                  </span>
-                </div>
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  Visiting charges will be paid to the technician if the service
-                  is no longer required after technician arrival.
-                </p>
-              </div>
-
-              {/* Actions */}
-              <div className="mt-6 flex gap-3">
-                <button
-                  onClick={() => {
-                    const link =
-                      selected.raw?.order_link || selected.raw?.invoice_link;
-                    if (link) window.open(link, "_blank");
-                    else toast("Invoice not available");
-                  }}
-                  className="flex-1 px-4 py-3 bg-fixon-gradient text-white rounded-xl font-semibold hover:shadow-fixon-glow transition-all"
-                >
-                  View Invoice
-                </button>
-                <button
-                  onClick={() => setConfirmCancel(true)}
-                  className="px-4 py-3 border-2 border-red-500 text-red-500 rounded-xl font-semibold hover:bg-red-50 transition-all"
-                >
-                  Cancel Order
-                </button>
-              </div>
-
-              {confirmCancel && (
-                <div className="mt-4 p-4 border border-red-200 rounded-xl bg-red-50">
-                  <p className="mb-3 text-sm text-gray-700">
-                    Are you sure you want to cancel this order?
-                  </p>
-                  <div className="flex gap-3">
-                    <button
-                      onClick={handleCancelConfirm}
-                      className="px-4 py-2 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 transition-colors"
-                    >
-                      Yes, Cancel
-                    </button>
-                    <button
-                      onClick={() => setConfirmCancel(false)}
-                      className="px-4 py-2 border rounded-lg font-medium hover:bg-gray-50 transition-colors"
-                    >
-                      No
-                    </button>
+              {/* Visiting charges notice — hidden for terminal orders */}
+              {!["cancelled", "completed"].includes(
+                normalizeStatus(selected.status),
+              ) && (
+                <div className="mt-4 rounded-xl border border-fixon-orange/30 bg-fixon-orange/5 p-4">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="flex items-center gap-2 text-sm font-bold text-fixon-orange">
+                      <Info size={16} /> Visiting Charges Applicable
+                    </p>
+                    <span className="flex items-center text-base font-extrabold text-fixon-orange">
+                      <IndianRupee size={15} />0
+                    </span>
                   </div>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Visiting charges will be paid to the technician if the
+                    service is no longer required after technician arrival.
+                  </p>
                 </div>
               )}
+
+              {/* Actions */}
+              {(() => {
+                const isAccepted =
+                  (selected.status || "").toLowerCase() === "accepted";
+                const status = normalizeStatus(selected.status);
+                const isTerminal =
+                  status === "cancelled" || status === "completed";
+                const invoiceLink =
+                  selected.raw?.order_link || selected.raw?.invoice_link;
+
+                if (confirmCancel) {
+                  return (
+                    <div className="mt-6 p-4 border border-red-200 rounded-xl bg-red-50">
+                      <p className="mb-3 text-sm text-gray-700">
+                        Are you sure you want to cancel this order?
+                      </p>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={handleCancelConfirm}
+                          className="px-4 py-2 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 transition-colors"
+                        >
+                          Yes, Cancel
+                        </button>
+                        <button
+                          onClick={() => setConfirmCancel(false)}
+                          className="px-4 py-2 border rounded-lg font-medium hover:bg-gray-50 transition-colors"
+                        >
+                          No
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="mt-6 flex gap-3">
+                    <button
+                      disabled={isAccepted || !invoiceLink}
+                      onClick={() => {
+                        if (invoiceLink) window.open(invoiceLink, "_blank");
+                        else toast("Invoice not available");
+                      }}
+                      className="flex-1 px-4 py-3 bg-fixon-gradient text-white rounded-xl font-semibold hover:shadow-fixon-glow transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none"
+                    >
+                      View Invoice
+                    </button>
+                    {!isTerminal && (
+                      <button
+                        disabled={isAccepted}
+                        onClick={() => setConfirmCancel(true)}
+                        className="px-4 py-3 border-2 border-red-500 text-red-500 rounded-xl font-semibold hover:bg-red-50 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      >
+                        Cancel Order
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

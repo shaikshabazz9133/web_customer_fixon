@@ -50,7 +50,7 @@ export default function CustomerReviews() {
   }, [])
 
   return (
-    <section className="py-20 bg-gradient-to-br from-fixon-red to-fixon-orange relative overflow-hidden">
+    <section className="py-20 bg-[#D95757] relative overflow-hidden">
       <div className="absolute inset-0 opacity-10">
         <div className="absolute top-10 left-10 w-64 h-64 bg-white rounded-full blur-3xl" />
         <div className="absolute bottom-10 right-10 w-96 h-96 bg-white rounded-full blur-3xl" />

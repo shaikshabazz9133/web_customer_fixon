@@ -60,7 +60,7 @@ export default function WhyChooseUs() {
               whileHover={{ scale: 1.05 }}
               className="text-center group"
             >
-              <div className="inline-block p-6 bg-gradient-to-br from-fixon-red/10 to-fixon-orange/10 rounded-2xl mb-4 group-hover:shadow-fixon-glow transition-all">
+              <div className="inline-block p-6 bg-fixon-primary/10 rounded-2xl mb-4 group-hover:shadow-fixon-glow transition-all">
                 <feature.icon 
                   className="text-fixon-red group-hover:scale-110 transition-transform" 
                   size={48} 

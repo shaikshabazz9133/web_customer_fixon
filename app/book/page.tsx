@@ -378,14 +378,27 @@ function AddressForm({
   user,
   address,
   onChange,
+  errors = {},
 }: {
   user: UserData;
   address: AddressData;
   onChange: (a: AddressData) => void;
+  errors?: Partial<Record<keyof AddressData, string>>;
 }) {
   const set =
     (key: keyof AddressData) => (e: React.ChangeEvent<HTMLInputElement>) =>
       onChange({ ...address, [key]: e.target.value });
+  // Input classes, red-bordered when the field has a validation error.
+  const inputCls = (field: keyof AddressData) =>
+    `w-full px-4 py-3 rounded-xl border outline-none text-sm transition-colors ${
+      errors[field]
+        ? "border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-200"
+        : "border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20"
+    }`;
+  const ErrorText = ({ field }: { field: keyof AddressData }) =>
+    errors[field] ? (
+      <p className="mt-1 text-xs text-red-500">{errors[field]}</p>
+    ) : null;
   // Google Places Autocomplete for full address
   const inputRef = useRef<HTMLInputElement | null>(null);
   // Always hold the latest address/onChange so the (once-registered) Google
@@ -480,8 +493,9 @@ function AddressForm({
             onChange={set("name")}
             placeholder="Your full name"
             required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            className={inputCls("name")}
           />
+          <ErrorText field="name" />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">
@@ -500,8 +514,9 @@ function AddressForm({
             required
             inputMode="numeric"
             maxLength={10}
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            className={inputCls("phone")}
           />
+          <ErrorText field="phone" />
         </div>
       </div>
 
@@ -521,8 +536,9 @@ function AddressForm({
           placeholder="10-digit alternate mobile number"
           inputMode="numeric"
           maxLength={10}
-          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          className={inputCls("alternate_phone")}
         />
+        <ErrorText field="alternate_phone" />
       </div>
 
       <div>
@@ -536,8 +552,9 @@ function AddressForm({
           onChange={(e) => onChange({ ...address, address: e.target.value })}
           placeholder="Enter your complete address"
           required
-          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+          className={inputCls("address")}
         />
+        <ErrorText field="address" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -551,8 +568,9 @@ function AddressForm({
             onChange={set("door_no")}
             placeholder="Door / Flat No"
             required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            className={inputCls("door_no")}
           />
+          <ErrorText field="door_no" />
         </div>
 
         <div>
@@ -565,8 +583,9 @@ function AddressForm({
             onChange={set("street")}
             placeholder="Street name"
             required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            className={inputCls("street")}
           />
+          <ErrorText field="street" />
         </div>
 
         <div>
@@ -580,8 +599,9 @@ function AddressForm({
             placeholder="6-digit PIN"
             maxLength={6}
             required
-            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-fixon-orange focus:ring-2 focus:ring-fixon-orange/20 outline-none text-sm"
+            className={inputCls("pin")}
           />
+          <ErrorText field="pin" />
         </div>
       </div>
 
@@ -701,6 +721,9 @@ export default function BookPage() {
 
   // Address state
   const [address, setAddress] = useState<AddressData>(emptyAddress());
+  const [addressErrors, setAddressErrors] = useState<
+    Partial<Record<keyof AddressData, string>>
+  >({});
   const [creatingOrder, setCreatingOrder] = useState(false);
 
   // Determine effective steps (skip step 2 if already logged in)
@@ -783,16 +806,34 @@ export default function BookPage() {
     setStep(3);
   }, []);
 
-  const isAddressValid = () =>
-    address.name.trim() &&
-    address.phone.trim().length === 10 &&
-    /^\d{10}$/.test(address.phone.trim()) &&
-    (!address.alternate_phone.trim() ||
-      /^\d{10}$/.test(address.alternate_phone.trim())) &&
-    address.address.trim() &&
-    address.door_no.trim() &&
-    address.street.trim() &&
-    address.pin.trim().length === 6;
+  const validateAddress = (): Partial<Record<keyof AddressData, string>> => {
+    const e: Partial<Record<keyof AddressData, string>> = {};
+    if (!address.name.trim()) e.name = "Full name is required";
+    if (!address.phone.trim()) e.phone = "Mobile number is required";
+    else if (!/^\d{10}$/.test(address.phone.trim()))
+      e.phone = "Enter a valid 10-digit mobile number";
+    if (
+      address.alternate_phone.trim() &&
+      !/^\d{10}$/.test(address.alternate_phone.trim())
+    )
+      e.alternate_phone = "Alternate mobile must be 10 digits";
+    if (!address.address.trim()) e.address = "Address is required";
+    if (!address.door_no.trim()) e.door_no = "Door / Flat No is required";
+    if (!address.street.trim()) e.street = "Street is required";
+    if (!address.pin.trim()) e.pin = "Pincode is required";
+    else if (address.pin.trim().length !== 6)
+      e.pin = "Pincode must be 6 digits";
+    return e;
+  };
+
+  // Once the user has attempted to continue, re-validate live as they type
+  // so resolved errors clear immediately.
+  useEffect(() => {
+    setAddressErrors((prev) =>
+      Object.keys(prev).length ? validateAddress() : prev,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address]);
 
   const formatDate = (d: Date) =>
     d.toLocaleDateString("en-IN", {
@@ -850,8 +891,13 @@ export default function BookPage() {
             href="/"
             className="flex items-center gap-2 hover:opacity-80 transition-opacity"
           >
-            <div className="w-8 h-8 bg-fixon-gradient rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-sm">F</span>
+            <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shadow-fixon-glow">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/fixon.jpeg"
+                alt="Fixon"
+                className="w-full h-full object-cover"
+              />
             </div>
             <span className="font-bold gradient-text text-lg">Fixon</span>
           </Link>
@@ -1037,16 +1083,17 @@ export default function BookPage() {
                     user={user!}
                     address={address}
                     onChange={setAddress}
+                    errors={addressErrors}
                   />
 
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => {
-                      if (!isAddressValid()) {
-                        toast.error(
-                          "Please fill Name, Mobile (10 digits), Address, Door No, Street and Pincode before continuing. Alternate mobile, if entered, must be 10 digits.",
-                        );
+                      const errs = validateAddress();
+                      setAddressErrors(errs);
+                      if (Object.keys(errs).length) {
+                        toast.error("Please fix the highlighted fields");
                         return;
                       }
                       setStep(4);
@@ -1281,11 +1328,18 @@ export default function BookPage() {
                       </div>
                     )}
 
-                    {address.city && (
+                    {(address.address || address.city) && (
                       <div className="p-3 bg-gray-50 rounded-xl">
-                        <p className="text-xs text-gray-500 flex items-center gap-1">
-                          <MapPin size={12} /> {address.city}
-                          {address.state ? `, ${address.state}` : ""}
+                        <p className="text-xs text-gray-500 flex items-start gap-1">
+                          <MapPin size={12} className="mt-0.5 shrink-0" />
+                          <span className="line-clamp-3">
+                            {address.address ||
+                              `${address.city}${address.state ? `, ${address.state}` : ""}`}
+                            {address.pin &&
+                            !address.address.includes(address.pin)
+                              ? ` – ${address.pin}`
+                              : ""}
+                          </span>
                         </p>
                       </div>
                     )}

@@ -97,8 +97,13 @@ export default function Navbar() {
           <div className="flex justify-between items-center h-20">
             {/* Logo */}
             <Link href="/" className="flex items-center space-x-2">
-              <div className="w-12 h-12 bg-fixon-gradient rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-xl">F</span>
+              <div className="w-12 h-12 rounded-lg overflow-hidden flex items-center justify-center shadow-fixon-glow">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/fixon.jpeg"
+                  alt="Fixon"
+                  className="w-full h-full object-cover"
+                />
               </div>
               <div>
                 <h1 className="text-2xl font-bold gradient-text">Fixon</h1>
