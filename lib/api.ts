@@ -210,3 +210,38 @@ export const updateOrderStatus = async (
   });
   return res.data;
 };
+
+// --- Payments (Razorpay) ---------------------------------------------------
+
+// Step 1: ask the backend to create a Razorpay order for a Fixon order.
+// Returns the checkout params (key_id, razorpay_order_id, amount, prefill...).
+export const createPaymentOrder = async (
+  orderId: string | number,
+  amount?: number,
+) => {
+  const res = await API.post(`/payment/create-order`, { orderId, amount });
+  return res.data.data;
+};
+
+// Step 2: hand the Razorpay checkout response back to the backend so it can
+// verify the signature and mark the order paid.
+export const verifyPayment = async (payload: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}) => {
+  const res = await API.post(`/payment/verify`, payload);
+  return res.data;
+};
+
+// Fetch the latest payment status/history for an order.
+export const getPaymentDetails = async (orderId: string | number) => {
+  const res = await API.get(`/payment/details/${orderId}`);
+  return res.data.data;
+};
+
+// Fetch the signed-in customer's full payment history (all orders).
+export const getMyPayments = async () => {
+  const res = await API.get(`/payment/my-payments`);
+  return res.data?.data ?? [];
+};

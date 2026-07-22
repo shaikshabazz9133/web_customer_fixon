@@ -414,15 +414,19 @@ function AddressForm({
     const key = "AIzaSyBhXIILVsHoo0FDym93WcZkryavuEOXJv0";
     const src = `https://maps.googleapis.com/maps/api/js?key=${key}&libraries=places`;
     let mounted = true;
+    let ac: any = null;
+    let pollId: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
+
     function initAutocomplete() {
-      if (!mounted) return;
+      if (!mounted || ac) return;
       try {
         // @ts-ignore
         const google = (window as any).google;
-        if (!google || !inputRef.current) return;
+        if (!google?.maps?.places || !inputRef.current) return;
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
-        const ac = new google.maps.places.Autocomplete(inputRef.current, {
+        ac = new google.maps.places.Autocomplete(inputRef.current, {
           types: ["geocode"],
           fields: ["address_components", "formatted_address", "geometry"],
         });
@@ -459,26 +463,37 @@ function AddressForm({
       }
     }
 
-    if (typeof window !== "undefined" && !(window as any).google) {
-      const existing = document.querySelector(`script[src="${src}"]`);
-      if (!existing) {
+    // Poll until BOTH the Google Places library is loaded and the address
+    // input is mounted, then initialize once. This handles soft navigations
+    // where the script tag exists but hasn't finished loading yet (previously
+    // it bailed and never retried, so it only worked after a hard refresh).
+    function waitAndInit() {
+      if (!mounted || ac) return;
+      const ready = (window as any).google?.maps?.places && inputRef.current;
+      if (ready) {
+        initAutocomplete();
+        return;
+      }
+      if (attempts++ > 100) return; // ~20s safety cap
+      pollId = setTimeout(waitAndInit, 200);
+    }
+
+    if (typeof window !== "undefined") {
+      if (!(window as any).google && !document.querySelector(`script[src="${src}"]`)) {
         const s = document.createElement("script");
         s.src = src;
         s.async = true;
         s.defer = true;
-        s.onload = initAutocomplete;
         document.head.appendChild(s);
-      } else {
-        initAutocomplete();
       }
-    } else {
-      initAutocomplete();
+      waitAndInit();
     }
 
     return () => {
       mounted = false;
+      if (pollId) clearTimeout(pollId);
     };
-  }, [inputRef.current]);
+  }, []);
 
   return (
     <div className="space-y-4">
