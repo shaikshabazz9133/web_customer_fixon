@@ -345,7 +345,12 @@ export default function DashboardPage() {
         currency: payment.currency || "INR",
         name: "Fixon",
         description: `Payment for ${order?.service ?? "service"} · Order ${order?.id ?? ""}`,
-        image: "/fixon.jpeg",
+        // Razorpay renders this inside its own iframe, so it must be an
+        // absolute URL — a relative path would resolve against razorpay.com.
+        image:
+          typeof window !== "undefined"
+            ? `${window.location.origin}/fixon.jpeg`
+            : "/fixon.jpeg",
         prefill: {
           name:
             payment?.prefill?.name ??

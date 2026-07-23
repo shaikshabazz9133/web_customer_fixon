@@ -7,6 +7,11 @@ export const metadata: Metadata = {
   title: "Fixon - High Quality Service",
   description:
     "Premium service booking platform for AC, Refrigerator, Washing Machine, and more",
+  icons: {
+    icon: "/fixon.jpeg",
+    shortcut: "/fixon.jpeg",
+    apple: "/fixon.jpeg",
+  },
 };
 
 export default function RootLayout({
