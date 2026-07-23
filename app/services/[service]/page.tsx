@@ -353,10 +353,23 @@ export default function ServicePage() {
       .then((d) => {
         if (!mounted) return;
         if (d && Array.isArray(d.data)) {
-          // API returns wrappers with a `service_types` array inside each item.
-          // Flatten to get the actual service type objects.
-          const flattened = d.data.flatMap(
-            (group: any) => group.service_types || [],
+          // API returns wrappers (one ServiceType document per item) with a
+          // `service_types` array of sub-rows inside each. Flatten to the
+          // sub-rows, but carry the parent ids onto every option so the
+          // booking payload can send the real service_type_id (the parent
+          // document _id) and selected_service_type_id (this sub-row _id).
+          const flattened = d.data.flatMap((group: any) =>
+            (group.service_types || []).map((st: any) => ({
+              ...st,
+              // Parent ServiceType document _id — this is the order's
+              // `service_type_id`. Must differ from selected_service_type_id.
+              service_type_id: group._id,
+              // The specific chosen sub-row — the order's selected id.
+              selected_service_type_id: st._id,
+              // Parent refs so booking can send the correct service/machine.
+              service_id: group.service_ref_id,
+              machine_id: group.machine_ref_id,
+            })),
           );
           setServiceTypes(flattened.filter((st: any) => !!st));
         } else toast.error("Invalid service types response");
@@ -456,6 +469,16 @@ export default function ServicePage() {
         serviceTypePrice: bookingFor.price,
         serviceTypeDescription: bookingFor.description,
         serviceTypeDuration: bookingFor.duration,
+        // Real ids the order API needs so the backend can resolve
+        // serviceTypeDetails (and the visiting charge) for this booking.
+        service_id: bookingFor.raw?.service_id || service._id,
+        machine_id: bookingFor.raw?.machine_id || activeMachine._id,
+        service_type_id: bookingFor.raw?.service_type_id || null,
+        selected_service_type_id:
+          bookingFor.raw?.selected_service_type_id ||
+          bookingFor.raw?._id ||
+          null,
+        serviceTypeVisitingCharge: bookingFor.raw?.visiting_charge || "",
         selectedDate: selectedDate.toISOString(),
         selectedTime,
       }),

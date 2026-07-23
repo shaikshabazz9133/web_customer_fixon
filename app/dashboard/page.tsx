@@ -996,27 +996,39 @@ export default function DashboardPage() {
                   );
                 })()}
 
-              {/* Visiting charges notice — hidden for terminal orders and
-                  once the invoice (with final charges) has been generated */}
+              {/* Visiting charges notice — shown only when the service type
+                  actually carries a visiting charge from the API, and hidden
+                  for terminal orders / once the invoice (with final charges)
+                  has been generated */}
               {Number(selected.raw?.invoice_generated) !== 1 &&
                 !["cancelled", "completed"].includes(
                   normalizeStatus(selected.status),
-                ) && (
-                <div className="mt-4 rounded-xl border border-fixon-orange/30 bg-fixon-orange/5 p-4">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="flex items-center gap-2 text-sm font-bold text-fixon-orange">
-                      <Info size={16} /> Visiting Charges Applicable
-                    </p>
-                    <span className="flex items-center text-base font-extrabold text-fixon-orange">
-                      <IndianRupee size={15} />0
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-600 leading-relaxed">
-                    Visiting charges will be paid to the technician if the
-                    service is no longer required after technician arrival.
-                  </p>
-                </div>
-              )}
+                ) &&
+                (() => {
+                  const vcRaw =
+                    selected.raw?.serviceTypeDetails?.[0]?.visiting_charge;
+                  const vc = Number(vcRaw);
+                  // Only render when the API returned a real, positive charge.
+                  if (vcRaw == null || vcRaw === "" || Number.isNaN(vc) || vc <= 0)
+                    return null;
+                  return (
+                    <div className="mt-4 rounded-xl border border-fixon-orange/30 bg-fixon-orange/5 p-4">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="flex items-center gap-2 text-sm font-bold text-fixon-orange">
+                          <Info size={16} /> Visiting Charges Applicable
+                        </p>
+                        <span className="flex items-center text-base font-extrabold text-fixon-orange">
+                          <IndianRupee size={15} />
+                          {vc.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-600 leading-relaxed">
+                        Visiting charges will be paid to the technician if the
+                        service is no longer required after technician arrival.
+                      </p>
+                    </div>
+                  );
+                })()}
 
               {/* Actions */}
               {(() => {
