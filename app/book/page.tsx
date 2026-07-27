@@ -48,6 +48,14 @@ interface UserData {
   profile_pic?: string;
 }
 
+// Saved mobiles can come back from the API with a country code
+// ("+919502219119"). Every form here works with the bare 10-digit number, so
+// strip anything else before it reaches an input or a validator.
+const toTenDigits = (value: unknown) =>
+  String(value ?? "")
+    .replace(/\D/g, "")
+    .slice(-10);
+
 const TIME_SLOTS = [
   "8:00 AM – 10:00 AM",
   "10:00 AM – 12:00 PM",
@@ -214,10 +222,10 @@ function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
         const user: UserData = {
           name: c?.username || form.mobile,
           email: c?.email || "",
-          phone: c?.mobile || form.mobile,
+          phone: toTenDigits(c?.mobile) || form.mobile,
         } as any;
         try {
-          localStorage.setItem("fixon_user", JSON.stringify(user));
+          sessionStorage.setItem("fixon_user", JSON.stringify(user));
         } catch {}
         onSuccess(user);
       } else {
@@ -245,10 +253,10 @@ function AuthForm({ onSuccess }: { onSuccess: (user: UserData) => void }) {
         const user: UserData = {
           name: c?.username || form.name,
           email: c?.email || "",
-          phone: c?.mobile || form.mobile,
+          phone: toTenDigits(c?.mobile) || form.mobile,
         } as any;
         try {
-          localStorage.setItem("fixon_user", JSON.stringify(user));
+          sessionStorage.setItem("fixon_user", JSON.stringify(user));
         } catch {}
         onSuccess(user);
       }
@@ -747,7 +755,7 @@ export default function BookPage() {
 
   useEffect(() => {
     // load selection
-    const stored = localStorage.getItem("fixon_booking_selection");
+    const stored = sessionStorage.getItem("fixon_booking_selection");
     let parsed: BookingSelection | null = null;
     if (stored) {
       parsed = JSON.parse(stored) as BookingSelection;
@@ -757,7 +765,7 @@ export default function BookPage() {
       if (parsed.selectedTime) setSelectedSlot(parsed.selectedTime);
     }
     // load user
-    const storedUser = localStorage.getItem("fixon_user");
+    const storedUser = sessionStorage.getItem("fixon_user");
     let loggedInUser: UserData | null = null;
     if (storedUser) {
       loggedInUser = JSON.parse(storedUser);
@@ -765,7 +773,7 @@ export default function BookPage() {
       setAddress((a) => ({
         ...a,
         name: loggedInUser!.name,
-        phone: loggedInUser!.phone || "",
+        phone: toTenDigits(loggedInUser!.phone),
       }));
       // fetch latest customer details from API and patch into form
       (async () => {
@@ -774,7 +782,8 @@ export default function BookPage() {
           if (resp && resp.length) {
             const c = resp[0];
             const username = c.username || loggedInUser!.name;
-            const mobile = c.mobile || loggedInUser!.phone || "";
+            const mobile =
+              toTenDigits(c.mobile) || toTenDigits(loggedInUser!.phone);
             const email = c.email || loggedInUser!.email || "";
             const addressStr = c.address || "";
             const pincode = c.pincode || "";
@@ -788,7 +797,7 @@ export default function BookPage() {
             }));
             // persist minimal user info
             try {
-              localStorage.setItem(
+              sessionStorage.setItem(
                 "fixon_user",
                 JSON.stringify({ name: username, email, phone: mobile }),
               );
@@ -817,7 +826,7 @@ export default function BookPage() {
 
   const handleAuthSuccess = useCallback((u: UserData) => {
     setUser(u);
-    setAddress((a) => ({ ...a, name: u.name, phone: u.phone || "" }));
+    setAddress((a) => ({ ...a, name: u.name, phone: toTenDigits(u.phone) }));
     setStep(3);
   }, []);
 
@@ -1258,7 +1267,7 @@ export default function BookPage() {
                         };
 
                         await createOrder(orderBody);
-                        localStorage.removeItem("fixon_booking_selection");
+                        sessionStorage.removeItem("fixon_booking_selection");
                         toast.success("Booking confirmed");
                         router.push("/dashboard");
                       } catch (err) {

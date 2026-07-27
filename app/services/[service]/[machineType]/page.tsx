@@ -52,7 +52,7 @@ export default function MachineTypePage() {
       serviceTypeDescription: serviceType.description,
       serviceTypeDuration: serviceType.duration,
     };
-    localStorage.setItem(
+    sessionStorage.setItem(
       "fixon_booking_selection",
       JSON.stringify(bookingSelection),
     );

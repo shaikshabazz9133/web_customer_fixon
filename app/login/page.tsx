@@ -33,7 +33,7 @@ export default function LoginPage() {
       const email = user.email ?? "";
       const mobileVal = user.mobile ?? mobile;
       try {
-        localStorage.setItem(
+        sessionStorage.setItem(
           "fixon_user",
           JSON.stringify({ name, email, phone: mobileVal }),
         );

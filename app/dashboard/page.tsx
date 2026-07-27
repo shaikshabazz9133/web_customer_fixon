@@ -28,6 +28,7 @@ import {
   verifyPayment,
   getMyPayments,
 } from "@/lib/api";
+import { toTitleCase } from "@/lib/status";
 import Loader from "@/components/Loader";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -50,8 +51,32 @@ function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
-// A single payment/transaction row. Shared between the global Order History
-// modal and the per-booking Order History modal so both stay in sync.
+// What the customer actually owes for an order: the backend's grand total when
+// it sends one, otherwise service charge + parts + labour. Both the Bill
+// Details block and the Pay Now flow read this so the amount shown and the
+// amount charged can never drift apart.
+function orderGrandTotal(raw: any): number {
+  if (!raw) return 0;
+  const serviceCharge = Number(raw.service_charge || 0);
+  const parts: any[] = (raw.order_parts_list || []).flatMap(
+    (g: any) => g.parts_details || [],
+  );
+  const labour: any[] = raw.order_labour || [];
+  const partsTotal = parts.reduce(
+    (s, p) => s + Number(p.total ?? Number(p.price) * Number(p.quantity)),
+    0,
+  );
+  const labourTotal = labour.reduce(
+    (s, l) => s + Number(l.total ?? l.price ?? 0),
+    0,
+  );
+  return Number(
+    raw.order_grand_total ?? serviceCharge + partsTotal + labourTotal,
+  );
+}
+
+// A single payment/transaction row. Shared between the global Payment History
+// modal and the per-booking Payment History modal so both stay in sync.
 function PaymentCard({ p }: { p: any }) {
   const status = String(p.status || "").toLowerCase();
   const isPaid = status === "paid" || status === "captured";
@@ -90,9 +115,9 @@ function PaymentCard({ p }: { p: any }) {
             ₹{amount.toLocaleString("en-IN")}
           </p>
           <span
-            className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border capitalize ${badge}`}
+            className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${badge}`}
           >
-            {status || "unknown"}
+            {toTitleCase(status) || "Unknown"}
           </span>
         </div>
       </div>
@@ -156,7 +181,7 @@ export default function DashboardPage() {
       if (!key) return;
       if (!set.has(key)) {
         // Title-case the normalized key for a clean label.
-        set.set(key, key.charAt(0).toUpperCase() + key.slice(1));
+        set.set(key, toTitleCase(key));
       }
     });
     return [
@@ -323,7 +348,9 @@ export default function DashboardPage() {
     try {
       // Step 1: load the checkout SDK and create a server-side Razorpay order
       // in parallel. The backend is the source of truth for the amount.
-      const amountHint = Number(order?.charge ?? order?.raw?.service_charge ?? 0);
+      // Charge the invoice total (service + parts + labour) — not just the
+      // service charge, which used to under-bill every order with parts.
+      const amountHint = orderGrandTotal(order?.raw);
       const [ok, payment] = await Promise.all([
         loadRazorpayScript(),
         createPaymentOrder(orderRef, amountHint > 0 ? amountHint : undefined),
@@ -426,7 +453,6 @@ export default function DashboardPage() {
   const handleLogout = () => {
     // Clear storage
     sessionStorage.clear();
-    localStorage.clear();
 
     // Redirect to home
     router.push("/");
@@ -535,20 +561,6 @@ export default function DashboardPage() {
                     </p>
                   </div>
                 </Link>
-
-                <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-green-50 border border-transparent hover:border-green-100 transition-all cursor-pointer group">
-                  <div className="w-10 h-10 shrink-0 bg-green-500 rounded-lg flex items-center justify-center group-hover:scale-105 transition-transform">
-                    <Clock className="text-white" size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-semibold text-sm text-gray-800">
-                      Track Service
-                    </h4>
-                    <p className="text-xs text-gray-500 truncate">
-                      View live technician location
-                    </p>
-                  </div>
-                </div>
 
                 <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-purple-50 border border-transparent hover:border-purple-100 transition-all cursor-pointer group">
                   <div className="w-10 h-10 shrink-0 bg-purple-500 rounded-lg flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -663,7 +675,7 @@ export default function DashboardPage() {
                             : "bg-yellow-100 text-yellow-700"
                         }`}
                       >
-                        {booking.status}
+                        {toTitleCase(booking.status)}
                       </span>
                     </div>
 
@@ -806,7 +818,7 @@ export default function DashboardPage() {
                 <h3 className="text-2xl font-bold">{selected.service}</h3>
                 {selected.status && (
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 backdrop-blur">
-                    {selected.status}
+                    {toTitleCase(selected.status)}
                   </span>
                 )}
               </div>
@@ -899,19 +911,7 @@ export default function DashboardPage() {
                     (g: any) => g.parts_details || [],
                   );
                   const labour: any[] = raw.order_labour || [];
-                  const partsTotal = parts.reduce(
-                    (s, p) =>
-                      s + Number(p.total ?? Number(p.price) * Number(p.quantity)),
-                    0,
-                  );
-                  const labourTotal = labour.reduce(
-                    (s, l) => s + Number(l.total ?? l.price ?? 0),
-                    0,
-                  );
-                  const grand = Number(
-                    raw.order_grand_total ??
-                      serviceCharge + partsTotal + labourTotal,
-                  );
+                  const grand = orderGrandTotal(raw);
 
                   const Row = ({
                     label,
@@ -1106,7 +1106,7 @@ export default function DashboardPage() {
                         className="flex-1 px-4 py-3 border-2 border-fixon-orange text-fixon-orange rounded-xl font-semibold hover:bg-fixon-orange/5 transition-all flex items-center justify-center gap-1.5"
                       >
                         <IndianRupee size={18} />
-                        Order History
+                        Payment History
                       </button>
                     )}
                     {!isTerminal && (
@@ -1145,7 +1145,7 @@ export default function DashboardPage() {
               </button>
               <div className="flex items-center gap-2">
                 <IndianRupee size={24} />
-                <h3 className="text-2xl font-bold">Order History</h3>
+                <h3 className="text-2xl font-bold">Payment History</h3>
               </div>
               <p className="text-sm text-white/80 mt-1">
                 {historyOrder.service} · Order {historyOrder.id}

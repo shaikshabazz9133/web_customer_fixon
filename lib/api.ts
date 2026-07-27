@@ -68,8 +68,12 @@ API.interceptors.response.use(
   (err) => {
     _pendingRequests = Math.max(0, _pendingRequests - 1);
     _notify();
+    // Per-request opt-out: a caller that handles a status itself (e.g. a 404
+    // that only means "nothing here yet") sets `silenceStatuses` so we don't
+    // alarm the customer with an error toast for a normal empty state.
+    const silenced: number[] = (err?.config as any)?.silenceStatuses ?? [];
     // Show a toast for every API error (browser only)
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && !silenced.includes(err?.response?.status)) {
       const message =
         err?.response?.data?.message ||
         err?.response?.data?.error ||
@@ -197,8 +201,17 @@ export const getServiceTypesByServiceAndMachine = async (
 };
 
 export const getCustomerOrders = async () => {
-  const res = await API.get(`/order/customer/list`);
-  return res.data;
+  try {
+    const res = await API.get(`/order/customer/list`, {
+      silenceStatuses: [404],
+    } as any);
+    return res.data;
+  } catch (err: any) {
+    // A customer who hasn't booked anything yet gets a 404 "No records found"
+    // from the backend. That's an empty list, not an error worth showing.
+    if (err?.response?.status === 404) return { data: { records: [] } };
+    throw err;
+  }
 };
 
 export const updateOrderStatus = async (
@@ -242,6 +255,14 @@ export const getPaymentDetails = async (orderId: string | number) => {
 
 // Fetch the signed-in customer's full payment history (all orders).
 export const getMyPayments = async () => {
-  const res = await API.get(`/payment/my-payments`);
-  return res.data?.data ?? [];
+  try {
+    const res = await API.get(`/payment/my-payments`, {
+      silenceStatuses: [404],
+    } as any);
+    return res.data?.data ?? [];
+  } catch (err: any) {
+    // Same as orders: no payments yet is an empty history, not a failure.
+    if (err?.response?.status === 404) return [];
+    throw err;
+  }
 };

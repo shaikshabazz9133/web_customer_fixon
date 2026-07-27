@@ -456,7 +456,7 @@ export default function ServicePage() {
 
   const handleContinue = () => {
     if (!activeMachine || !bookingFor || !selectedDate || !selectedTime) return;
-    localStorage.setItem(
+    sessionStorage.setItem(
       "fixon_booking_selection",
       JSON.stringify({
         service: service.service_name,

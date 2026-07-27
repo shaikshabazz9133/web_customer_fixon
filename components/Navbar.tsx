@@ -22,27 +22,46 @@ export default function Navbar() {
     };
     window.addEventListener("scroll", handleScroll);
 
-    // Restore user session from localStorage
-    const stored = localStorage.getItem("fixon_user");
-    if (stored) {
-      try {
-        setUser(JSON.parse(stored));
-      } catch {
-        localStorage.removeItem("fixon_user");
+    // Restore user session from sessionStorage
+    const syncUserFromStorage = () => {
+      const stored = sessionStorage.getItem("fixon_user");
+      if (stored) {
+        try {
+          setUser(JSON.parse(stored));
+        } catch {
+          sessionStorage.removeItem("fixon_user");
+        }
+      } else {
+        setUser(null);
       }
-    }
+    };
+    syncUserFromStorage();
+
+    // React to profile updates in this tab (custom event) and to changes
+    // made in other tabs (native storage event) so the header name/email
+    // stay in sync without needing a logout/login.
+    const handleUserUpdated = () => syncUserFromStorage();
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "fixon_user" || e.key === null) syncUserFromStorage();
+    };
+    window.addEventListener("fixon-user-updated", handleUserUpdated);
+    window.addEventListener("storage", handleStorage);
 
     // Check token in sessionStorage for "My Booking" visibility
     try {
       setHasToken(!!sessionStorage.getItem("fixon_token"));
     } catch {}
 
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("fixon-user-updated", handleUserUpdated);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const handleLoginSuccess = (userData: { name: string; email: string }) => {
     setUser(userData);
-    localStorage.setItem("fixon_user", JSON.stringify(userData));
+    sessionStorage.setItem("fixon_user", JSON.stringify(userData));
     try {
       setHasToken(!!sessionStorage.getItem("fixon_token"));
     } catch {}
@@ -51,7 +70,7 @@ export default function Navbar() {
   const handleLogout = () => {
     setUser(null);
     setHasToken(false);
-    localStorage.removeItem("fixon_user");
+    sessionStorage.removeItem("fixon_user");
     try {
       sessionStorage.removeItem("fixon_token");
     } catch {}

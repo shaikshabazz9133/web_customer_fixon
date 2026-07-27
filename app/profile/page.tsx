@@ -25,10 +25,19 @@ import {
   updateCustomer,
   uploadFile,
 } from "@/lib/api";
+import { toTitleCase } from "@/lib/status";
 import Loader from "@/components/Loader";
 import { useEffect } from "react";
 import { useRef } from "react";
 import toast from "react-hot-toast";
+
+// The backend may hand back the mobile with a country code ("+919502219119").
+// The form only ever deals in the bare 10-digit number, so strip everything
+// else and keep the last 10 digits.
+const toTenDigits = (value: unknown) =>
+  String(value ?? "")
+    .replace(/\D/g, "")
+    .slice(-10);
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState("profile");
@@ -83,9 +92,7 @@ export default function ProfilePage() {
           date:
             r.service_date ||
             (r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ""),
-          status: (r.order_status || "").replace(/\b\w/g, (c: string) =>
-            c.toUpperCase(),
-          ),
+          status: toTitleCase(r.order_status),
           technician: r.technicianDetails?.name ?? "",
           amount: `₹${r.order_grand_total ?? r.order_total ?? r.service_charge ?? 0}`,
           description: r.order_reason || "",
@@ -151,7 +158,7 @@ export default function ProfilePage() {
           ...prev,
           name: u.username ?? u.name ?? prev.name,
           email: u.email ?? prev.email,
-          phone: u.mobile ?? u.phone ?? prev.phone,
+          phone: toTenDigits(u.mobile ?? u.phone) || prev.phone,
           address: u.address ?? prev.address,
           pincode: u.pincode ?? u.pin ?? prev.pincode,
           profile_pic: u.profile_pic ?? u.profile_picture ?? prev.profile_pic,
@@ -237,7 +244,8 @@ export default function ProfilePage() {
 
   const handleSave = () => {
     // Validate mobile
-    if (profileData.phone && profileData.phone.length !== 10) {
+    const mobile = toTenDigits(profileData.phone);
+    if (profileData.phone && mobile.length !== 10) {
       toast.error("Mobile number must be exactly 10 digits");
       return;
     }
@@ -256,7 +264,7 @@ export default function ProfilePage() {
         const payload = {
           username: profileData.name,
           email: profileData.email,
-          mobile: profileData.phone,
+          mobile,
           address: profileData.address,
           pincode: profileData.pincode ?? profileData.pin ?? "",
           profile_pic: profileData.profile_pic ?? "",
@@ -264,17 +272,28 @@ export default function ProfilePage() {
         const resp = await updateCustomer(payload);
         // resp may contain updated customer; if so update local state
         const updated = resp?.data ?? resp?.customer ?? resp ?? {};
+        const nextName = updated.username ?? updated.name ?? profileData.name;
+        const nextEmail = updated.email ?? profileData.email;
         setProfileData((p: any) => ({
           ...p,
           ...{
-            name: updated.username ?? updated.name ?? p.name,
-            email: updated.email ?? p.email,
-            phone: updated.mobile ?? p.phone,
+            name: nextName,
+            email: nextEmail,
+            phone: toTenDigits(updated.mobile) || mobile || p.phone,
             address: updated.address ?? p.address,
             pincode: updated.pincode ?? p.pincode,
             profile_pic: updated.profile_pic ?? p.profile_pic,
           },
         }));
+        // Keep the navbar/header in sync with the updated name & email
+        // without requiring a logout/login cycle.
+        try {
+          sessionStorage.setItem(
+            "fixon_user",
+            JSON.stringify({ name: nextName, email: nextEmail }),
+          );
+          window.dispatchEvent(new Event("fixon-user-updated"));
+        } catch {}
         setIsEditing(false);
         toast.dismiss(loadingId);
         toast.success("Profile updated successfully");
@@ -313,7 +332,7 @@ export default function ProfilePage() {
       const payload = {
         username: profileData.name,
         email: profileData.email,
-        mobile: profileData.phone,
+        mobile: toTenDigits(profileData.phone),
         address: profileData.address,
         pincode: profileData.pincode ?? profileData.pin ?? "",
         profile_pic: fp,

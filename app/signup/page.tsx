@@ -48,7 +48,7 @@ export default function SignupPage() {
       const user = resp?.data ?? resp ?? {};
       const uname = user.username ?? user.name ?? name;
       try {
-        localStorage.setItem(
+        sessionStorage.setItem(
           "fixon_user",
           JSON.stringify({ name: uname, email, phone: mobile }),
         );
